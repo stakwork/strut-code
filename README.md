@@ -279,6 +279,11 @@ pull request could be opened. This package names no forge.
 
 ## Versions
 
+- **0.10.3** The Code app's picture in the package store:
+  `apps/code/screenshots/cover.png`, named in `app.yaml`'s `screenshots`.
+  The store shows its centre square on the app's card. A strut from
+  before 2026-11-12 (stakwork/strut 437234f5) refuses an `app.yaml` with
+  `screenshots`.
 - **0.10.2** The `Code Change` page: a change of any size goes on a pod
   when a ready workspace holds the repository, and what the agent saw in
   the browser goes in its artifacts. A checkout is left for a small

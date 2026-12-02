@@ -1,6 +1,9 @@
 title: Code
 description: Make workspaces from your repos. Jamie sets each one up for jobs.
 icon: folder-git-2
+# What the package store shows for the app: the square on its card.
+screenshots:
+  - file: screenshots/cover.png
 entry: src/App.tsx
 grants:
   workflows: []

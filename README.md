@@ -204,7 +204,11 @@ it acts:
    the person's accounts reach, or by the address they gave. With several
    and none named, it asks. It calls it even when the launch already
    checked the repositories out, since its workspaces decide where the
-   work runs.
+   work runs. Before it changes the repository it follows the
+   repository's own rules for agents (`AGENTS.md` or `CLAUDE.md` at its
+   root, and the docs they point to): strut's own agent loads neither by
+   itself, and a job that never read strut's once wrote a model's
+   wording into code its `AGENTS.md` keeps on Concept pages.
 2. **Pod or checkout**, decided before the work is planned. A pod
    whenever a ready workspace holds the repository, however small the
    change, so the person sees it working (the owner's rule, 2026-11-25:
@@ -279,6 +283,10 @@ pull request could be opened. This package names no forge.
 
 ## Versions
 
+- **0.10.4** The `Code Change` page: before changing a repository, the
+  agent follows its rules for agents (`AGENTS.md` or `CLAUDE.md`, and
+  the docs they point to). Three phrases are cut to keep the page under the
+  6,000 characters strut shows.
 - **0.10.3** The Code app's picture in the package store:
   `apps/code/screenshots/cover.png`, named in `app.yaml`'s `screenshots`.
   The store shows its centre square on the app's card. A strut from

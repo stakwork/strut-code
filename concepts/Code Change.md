@@ -18,7 +18,9 @@ runs (2). Take the one the person means: in a workspace, in `reachable`
 (what their own accounts reach), or the https address they gave. When
 they named none and several fit, ask first. One none of these has, with
 no address, this box can't reach as them: say so, and that they connect
-the account that reads it.
+the account that reads it. Before you change it, follow its rules for
+agents: `AGENTS.md` or `CLAUDE.md` at its root, and the docs they point
+to.
 
 ## 2. Pod or checkout
 
@@ -66,8 +68,7 @@ repository, with the repositories the change needs, and set it up in
 this job (below).
 
 **Say which in your first message,** before the work: the workspace,
-its repositories, and why it was chosen (or made). The person can
-correct you in words.
+its repositories, and why it was chosen (or made).
 
 Claim a pod (`stadeum_pods_claim`) for it. Once you hold it, open the
 `Pod` page (`graph_graph_get { node_type: "Concept", name: "Pod" }`) and
@@ -102,8 +103,8 @@ request's checks (6) are then what runs it.
   branch out (`ref`).
 - List the pull request in `artifacts`: `{ id: "pr", kind:
   "pull_request", title, url }`.
-- When the branch can't be pushed, say why in plain words, and hand over
-  the change's diff as a file so nothing is lost.
+- When the branch can't be pushed, say why, and hand over the change's
+  diff as a file.
 - A push or pull request refused for want of the person's credentials
   (`no_push_permission:`, or a token that isn't set) means their account
   for that host isn't connected to this box, or can't push there: ask

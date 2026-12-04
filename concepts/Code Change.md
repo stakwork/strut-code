@@ -1,6 +1,6 @@
 ---
 name: Code Change
-description: A request to change the code of one of the box's repositories (fix a bug, restyle, reword, add a feature), delivered as a pull request. Not a question about the code, which changes nothing.
+description: A request to change the code of one of the box's repositories (fix a bug, restyle, reword, add a feature), delivered as a pull request. Not a question about the code, which changes nothing, nor a change to a package opened here or installed by a person, which is made on this server (the `Packages` page).
 parents:
   - Job
 ---

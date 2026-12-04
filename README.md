@@ -283,6 +283,13 @@ pull request could be opened. This package names no forge.
 
 ## Versions
 
+- **0.10.5** The `Code Change` page's description: a change to a package
+  opened here or installed by a person is not a code change, but is made
+  on the server, as strut's `Packages` page says (stakwork/strut#1065). A
+  package a subscription follows is still a code change in its
+  repository. In the description, which a job and the orchestrator see
+  in their list of kinds, so the page stays under the 6,000 characters
+  strut shows.
 - **0.10.4** The `Code Change` page: before changing a repository, the
   agent follows its rules for agents (`AGENTS.md` or `CLAUDE.md`, and
   the docs they point to). Three phrases are cut to keep the page under the

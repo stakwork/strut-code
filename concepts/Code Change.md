@@ -1,6 +1,6 @@
 ---
 name: Code Change
-description: A request to change the code of one of the box's repositories (fix a bug, restyle, reword, add a feature), delivered as a pull request. Not a question about the code, which changes nothing.
+description: A request to change the code of one of the box's repositories (fix a bug, restyle, reword, add a feature), delivered as a pull request. Not a question about the code, which changes nothing, nor a change to a package opened here or installed by a person, which is made on this server (the `Packages` page).
 parents:
   - Job
 ---
@@ -11,14 +11,6 @@ they review it there.
 YOUR GOAL IS TO WRITE CLEAN, GENERIC CODE! Internalize this fact: we cannot yet imagine the integrations, features, user stories, etc that we'll build later - so keep things neutral and modular. Always look for opportunities to simplify
 
 ## 1. Find the repository
-
-A repository that is opened here as a package (Packages → Repos), or the
-source of a package installed here, is not a code change: follow the
-`Packages` page. Make the change on this server, on the package's items,
-and get it into git by Commit (package/commit), using Move to a repo
-first if the package is only installed. The one exception is a change
-only the repository should hold, one the package format does not carry
-(CI config, a README).
 
 Call `stadeum_code_repositories`, even when repositories are already
 checked out in your directory: its workspaces decide where the work

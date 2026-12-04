@@ -12,6 +12,14 @@ YOUR GOAL IS TO WRITE CLEAN, GENERIC CODE! Internalize this fact: we cannot yet 
 
 ## 1. Find the repository
 
+A repository that is opened here as a package (Packages → Repos), or the
+source of a package installed here, is not a code change: follow the
+`Packages` page. Make the change on this server, on the package's items,
+and get it into git by Commit (package/commit), using Move to a repo
+first if the package is only installed. The one exception is a change
+only the repository should hold, one the package format does not carry
+(CI config, a README).
+
 Call `stadeum_code_repositories`, even when repositories are already
 checked out in your directory: its workspaces decide where the work
 runs (2). Take the one the person means: in a workspace, in `reachable`

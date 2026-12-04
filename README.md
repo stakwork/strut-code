@@ -285,7 +285,7 @@ pull request could be opened. This package names no forge.
 
 - **0.10.4** The `Code Change` page: before changing a repository, the
   agent follows its rules for agents (`AGENTS.md` or `CLAUDE.md`, and
-  the docs they point to). Two phrases are cut to keep the page under the
+  the docs they point to). Three phrases are cut to keep the page under the
   6,000 characters strut shows.
 - **0.10.3** The Code app's picture in the package store:
   `apps/code/screenshots/cover.png`, named in `app.yaml`'s `screenshots`.

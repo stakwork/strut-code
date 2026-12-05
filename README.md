@@ -244,13 +244,17 @@ it acts:
    the checkout, and the reply says plainly that nothing was run here.
 5. **It ends in a pull request as the person**, on a new branch, never a
    push to the default branch; a later turn's change lands in the same
-   pull request. An item of a plan (strut's `Plan` page,
-   stakwork/strut#809) works on the branch its brief names, the plan's one
-   branch in that repository, and opens a pull request only if none is
-   open, so a plan ends as one pull request per repository. When the
-   branch can't be pushed (the person's account for that host isn't
-   connected to the box, or can't push there), the reply says so in plain
-   words and hands over the diff.
+   pull request. The pull request is against the default branch, never
+   stacked on another, whatever the brief asks: work that needs an
+   unmerged change goes in that pull request (the owner's rule,
+   2026-12-04: a chat turn's brief said to split a change into stacked
+   pull requests, and the job did, stakwork/strut#1069 and #1070). An
+   item of a plan (strut's `Plan` page, stakwork/strut#809) works on the
+   branch its brief names, the plan's one branch in that repository, and
+   opens a pull request only if none is open, so a plan ends as one pull
+   request per repository. When the branch can't be pushed (the person's
+   account for that host isn't connected to the box, or can't push
+   there), the reply says so in plain words and hands over the diff.
 6. **The pull request's checks** run the change where nothing here can:
    an Android build on a pod without Android, or any change made without
    a pod. The agent reads them with the forge's tool (`github_pr_status`,
@@ -283,6 +287,12 @@ pull request could be opened. This package names no forge.
 
 ## Versions
 
+- **0.10.6** The `Code Change` page: a pull request is against the
+  default branch, never stacked on another, whatever the brief asks;
+  work that needs an unmerged change goes in that pull request. Two
+  examples are cut to keep the page under the 6,000 characters strut
+  shows (a Rust toolchain; what a bare pod is, and which platforms a pod
+  lacks), and the last rule of §5 is worded shorter.
 - **0.10.5** The `Code Change` page's description: a change to a package
   opened here or installed by a person is not a code change, but is made
   on the server, as strut's `Packages` page says (stakwork/strut#1065). A

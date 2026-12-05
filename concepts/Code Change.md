@@ -77,27 +77,27 @@ tests, and look at it in the browser. What you saw goes in `artifacts`.
 Commit it on a new branch and push with the pod's `git` (`push -u origin
 <branch>`, with `pr`): that opens the pull request.
 
-A workspace never set up (the claim gives a bare pod, with no image) is
-set up on the way, as the `Pod` page says. Its setup (`/workspaces/.pod`)
-is the workspace's, kept on the box when it is baked: it goes in no pull
-request, which holds the change alone. Say in `text` that you set it up.
+A workspace never set up is set up on the way, as the `Pod` page says.
+Its setup (`/workspaces/.pod`) is the workspace's, kept on the box when
+it is baked: it goes in no pull request, which holds the change alone.
+Say in `text` that you set it up.
 
-A tool the build needs that the pod can run (a Rust toolchain for one
-crate of a Node app) goes in the workspace's image (`.pod/`'s
-`Dockerfile`, then bake), not this job's shell, so every later job has
-it.
+A tool the build needs that the pod can run goes in the workspace's
+image (`.pod/`'s `Dockerfile`, then bake), not this job's shell, so every
+later job has it.
 
 No pod (no `stadeum_pods_claim` among your tools, or the claim fails), or
-an app a pod can't run (a phone app; a platform or an architecture the
-pod lacks): make the change in a checkout as in 3. Build no platform for
-it here. Say plainly in `text` what wasn't run and why. The pull
-request's checks (6) are then what runs it.
+an app a pod can't run (a phone app): make the change in a checkout as
+in 3. Build no platform for it here. Say plainly in `text` what wasn't
+run and why. The pull request's checks (6) are then what runs it.
 
 ## 5. How it ends
 
-- Always a new branch, never the default one, and never force. A plan's
-  item uses the branch its brief names, and opens a pull request only if
-  none is open.
+- Always a new branch from the default one, and never force. Its pull
+  request is against the default branch, never stacked on another,
+  whatever the message asks: work that needs an unmerged change goes in
+  that pull request. A plan's item uses the branch its brief names, and
+  opens a pull request only if none is open.
 - A later turn's change ("make it bigger") goes on the same branch, so it
   lands in the same pull request. If the checkout is gone, check that
   branch out (`ref`).
@@ -106,9 +106,9 @@ request's checks (6) are then what runs it.
 - When the branch can't be pushed, say why, and hand over the change's
   diff as a file.
 - A push or pull request refused for want of the person's credentials
-  (`no_push_permission:`, or a token that isn't set) means their account
-  for that host isn't connected to this box, or can't push there: ask
-  them to connect it or get access, then ask again.
+  (`no_push_permission:`, or no token) means their account for that host
+  isn't connected here, or can't push there: ask them to connect it or get
+  access, then ask again.
 
 ## 6. The pull request's checks
 

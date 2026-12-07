@@ -1,8 +1,8 @@
 // A workspace's environments, on its card: its repositories down, its
 // environments across, each cell what that environment reads and what waits
 // for it, read live (`stadeum/code/environments`). Pressing a count lists
-// what waits. Changed with `stadeum/code/environment` and
-// `stadeum/code/ships`, as the viewer, behind Edit environments.
+// what waits. Changed with `stadeum/code/environment`, as the viewer, behind
+// Edit environments; a repository's name opens its settings (./repository.tsx).
 import { Fragment, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useHost, useStrutClient } from "@strut/kit";
@@ -25,11 +25,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ago, commitLink, countOf, envDetail, notes, shipsLabel, summary, table, versionOf, type Between, type BoxEnv, type EnvRead, type Row, type Ships, type Slot } from "./cells";
+import { ago, commitLink, countOf, envDetail, notes, shipsLabel, summary, table, versionOf, type Between, type BoxEnv, type EnvRead, type Row, type Slot } from "./cells";
 
 const ENVIRONMENTS = "stadeum/code/environments";
 const ENVIRONMENT = "stadeum/code/environment";
-const SHIPS = "stadeum/code/ships";
 /** The most changes a list shows: the step's own most. */
 const LISTED = 200;
 
@@ -73,16 +72,17 @@ async function copyText(text: string): Promise<boolean> {
 }
 
 /** The card's top line, beside the workspace's name: what waits for each
- *  environment, and Edit environments for a viewer who may change them. */
-export function Waiting(props: { workspace: string; may: boolean; busy: boolean; editing: boolean; onEdit: () => void }) {
-  const { workspace, may, busy, editing, onEdit } = props;
+ *  environment, and, on the Environments tab, Edit environments for a viewer
+ *  who may change them. */
+export function Waiting(props: { workspace: string; may: boolean; busy: boolean; editing: boolean; showEdit: boolean; onEdit: () => void }) {
+  const { workspace, may, busy, editing, showEdit, onEdit } = props;
   const read = useEnvironments(workspace, true, true);
   const { environments, rows } = table(read.data, workspace);
   const said = summary(environments, rows);
   return (
     <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
       {said && <span className="text-sm font-medium">{said}</span>}
-      {may && (
+      {may && showEdit && (
         <Button variant="link" size="sm" className="h-auto p-0 text-foreground underline" disabled={busy} onClick={onEdit}>
           {editing ? "Done" : "Edit environments"}
         </Button>
@@ -100,7 +100,7 @@ export interface Repository {
   problem?: string;
 }
 
-type Open = { kind: "add" } | { kind: "edit"; env: BoxEnv } | { kind: "take"; env: BoxEnv } | { kind: "ships"; row: Row };
+type Open = { kind: "add" } | { kind: "edit"; env: BoxEnv } | { kind: "take"; env: BoxEnv };
 type Listed = { url: string; environment: string; only: boolean };
 
 export function Environments(props: {
@@ -115,8 +115,10 @@ export function Environments(props: {
   act: (change: () => Promise<unknown>) => Promise<boolean>;
   /** Take a repository out of the workspace. */
   takeOut?: (url: string) => void;
+  /** Open a repository's settings. */
+  settings?: (url: string) => void;
 }) {
-  const { workspace, uses, repositories, may, busy, now, editing, act, takeOut } = props;
+  const { workspace, uses, repositories, may, busy, now, editing, act, takeOut, settings } = props;
   const client = useStrutClient();
   const host = useHost();
   const [open, setOpen] = useState<Open>();
@@ -189,16 +191,22 @@ export function Environments(props: {
                 <TableRow className="hover:bg-transparent has-aria-expanded:bg-transparent">
                   <TableCell className="py-3 align-top">
                     <span className="flex flex-col items-start gap-0.5">
-                      <span className="font-mono font-semibold" title={[r.url, info?.branch ? `default branch ${info.branch}` : ""].filter(Boolean).join("\n")}>
-                        {r.name}
-                      </span>
+                      {may && settings ? (
+                        <button type="button" className="font-mono font-semibold hover:underline" disabled={busy} title={[r.url, info?.branch ? `default branch ${info.branch}` : ""].filter(Boolean).join("\n")} onClick={() => settings(r.url)}>
+                          {r.name}
+                        </button>
+                      ) : (
+                        <span className="font-mono font-semibold" title={[r.url, info?.branch ? `default branch ${info.branch}` : ""].filter(Boolean).join("\n")}>
+                          {r.name}
+                        </span>
+                      )}
                       {info?.problem && (
                         <span className="line-clamp-2 max-w-44 text-xs whitespace-normal text-destructive" title={info.problem}>
                           {info.problem}
                         </span>
                       )}
-                      {editing && may && (
-                        <button type="button" className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground" disabled={busy} title={r.image} onClick={() => setOpen({ kind: "ships", row: r })}>
+                      {editing && may && settings && (
+                        <button type="button" className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground" disabled={busy} title={r.image} onClick={() => settings(r.url)}>
                           {r.ships ? `Ships as ${shipsLabel(r.ships).toLowerCase()}` : "Not shipped"}
                         </button>
                       )}
@@ -212,8 +220,8 @@ export function Environments(props: {
                     ))
                   ) : (
                     <TableCell colSpan={environments.length} className="py-3 align-top text-muted-foreground">
-                      {editing && may ? (
-                        <button type="button" className="underline underline-offset-2 hover:text-foreground" disabled={busy} onClick={() => setOpen({ kind: "ships", row: r })}>
+                      {editing && may && settings ? (
+                        <button type="button" className="underline underline-offset-2 hover:text-foreground" disabled={busy} onClick={() => settings(r.url)}>
                           Not shipped
                         </button>
                       ) : (
@@ -258,7 +266,6 @@ export function Environments(props: {
 
       {addDialog}
       {open?.kind === "edit" && <EnvironmentDialog workspace={workspace} env={open.env} box={read.data?.environments ?? []} busy={busy} onClose={close} onSave={(config) => done(() => client.run(ENVIRONMENT, config))} />}
-      {open?.kind === "ships" && <ShipsDialog row={open.row} busy={busy} onClose={close} onSave={(ships, image) => done(() => client.run(SHIPS, { repository: open.row.url, ships, ...(ships === "image" ? { image } : {}) }))} />}
       {open?.kind === "take" && (
         <AlertDialog open onOpenChange={(o) => !o && close()}>
           <AlertDialogContent>
@@ -436,50 +443,6 @@ function EnvironmentDialog(props: { workspace: string; env?: BoxEnv; box: BoxEnv
             </Button>
             <Button type="submit" disabled={busy || !ready}>
               {busy ? "Working…" : env ? "Save" : "Add"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/** How a repository ships: an image (its address), its branches, its
- *  releases, or not at all. */
-function ShipsDialog(props: { row: Row; busy: boolean; onClose: () => void; onSave: (ships: Ships | "none", image: string) => Promise<void> }) {
-  const { row, busy, onClose, onSave } = props;
-  const [ships, setShips] = useState<Ships | "none">(row.ships ?? "image");
-  const [image, setImage] = useState(row.image ?? "");
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    void onSave(ships, image.trim());
-  };
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
-        <form onSubmit={submit} className="flex min-w-0 flex-col gap-4">
-          <DialogHeader>
-            <DialogTitle>How {row.name} ships</DialogTitle>
-            <DialogDescription>What each environment runs of it</DialogDescription>
-          </DialogHeader>
-          <NativeSelect value={ships} onChange={(e) => setShips(e.target.value as Ships | "none")} aria-label="Ships as">
-            <NativeSelectOption value="image">Image</NativeSelectOption>
-            <NativeSelectOption value="branch">Branches</NativeSelectOption>
-            <NativeSelectOption value="release">Releases</NativeSelectOption>
-            <NativeSelectOption value="none">Not shipped</NativeSelectOption>
-          </NativeSelect>
-          {ships === "image" && (
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="ships-image">Image</Label>
-              <Input id="ships-image" value={image} onChange={(e) => setImage(e.target.value)} placeholder="ghcr.io/acme/app" autoFocus />
-            </div>
-          )}
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={busy || (ships === "image" && !image.trim())}>
-              {busy ? "Working…" : "Save"}
             </Button>
           </DialogFooter>
         </form>

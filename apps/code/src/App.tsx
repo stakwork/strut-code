@@ -22,11 +22,14 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import type { Ships } from "./cells";
 import { chatAbout, JAMIE, lookForChat, type Found } from "./chat";
 import { Environments, Waiting } from "./environments";
 import { foldersOn, ordered, readFolder, shown, type Folder, type Folders } from "./files";
 import { addressToAdd } from "./input";
+import { RepositoryDialog, SHIPS, shipsConfig } from "./repository";
 
 // The package's steps, by their full names.
 const LIST = "stadeum/code/repositories";
@@ -44,6 +47,9 @@ interface Repository {
   head?: string;
   checked?: string;
   problem?: string;
+  /** How it ships to an environment, and its image's address when it ships as one. */
+  ships?: Ships;
+  image?: string;
   workspaces: string[];
 }
 interface Workspace {
@@ -101,7 +107,10 @@ const NOTE_MOST = 4000;
 type Looking = "looking" | "none" | "unsupported";
 
 /** What a dialog is open on: the suggested workspace's Set up, a new workspace, or one to add to, rename or delete. */
-type Open = { kind: "setup"; suggested: { name: string; repositories: string[] } } | { kind: "new"; address?: string } | { kind: "add"; workspace: Workspace } | { kind: "rename"; workspace: Workspace } | { kind: "delete"; workspace: Workspace } | { kind: "take"; workspace: Workspace; repository: Repository } | { kind: "files"; workspace: Workspace; folders: Folder[] };
+type Open = { kind: "setup"; suggested: { name: string; repositories: string[] } } | { kind: "new"; address?: string } | { kind: "add"; workspace: Workspace } | { kind: "rename"; workspace: Workspace } | { kind: "delete"; workspace: Workspace } | { kind: "take"; workspace: Workspace; repository: Repository } | { kind: "files"; workspace: Workspace; folders: Folder[] } | { kind: "repository"; repository: Repository };
+
+/** A workspace card's tabs: its repositories as a list, or what each environment runs of them. */
+type View = "repositories" | "environments";
 
 export default function App() {
   const client = useStrutClient();
@@ -114,6 +123,8 @@ export default function App() {
   const [open, setOpen] = useState<Open>();
   /** The workspace whose environments are being changed, behind Edit environments. */
   const [editing, setEditing] = useState<string>();
+  /** Each card's tab, by workspace: Repositories until the viewer picks another. */
+  const [views, setViews] = useState<Record<string, View>>({});
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 30_000);
@@ -271,111 +282,160 @@ export default function App() {
         </Card>
       )}
 
-      {data?.workspaces.map((w) => (
-        <Card key={w.name} className="gap-2 py-4">
-          <CardHeader className="flex flex-row items-center justify-between gap-2 px-4">
-            <CardTitle className="font-mono text-base">{w.name}</CardTitle>
-            <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
-              {!!w.environments?.length && <Waiting workspace={w.name} may={may} busy={busy} editing={editing === w.name} onEdit={() => setEditing((e) => (e === w.name ? undefined : w.name))} />}
-              {(() => {
-                const chat = chatOf.get(w.ref_id);
-                return chat && "session" in chat ? (
-                  <Button variant="link" size="sm" className="h-auto gap-1 p-0" title={chat.title ? `${chat.title}, in Jamie` : "Its chat, in Jamie"} onClick={() => openChat(chat.session)}>
-                    <MessageSquare className="size-3.5" />
-                    its chat
-                  </Button>
-                ) : null;
-              })()}
-              {w.page && (
-                <Button variant="link" size="sm" className="h-auto gap-1 p-0" title={`${w.page.name}, in the Knowledge app`} onClick={() => void host.openLink(appLink(KNOWLEDGE, { node: w.page!.ref_id }))}>
-                  <BookOpen className="size-3.5" />
-                  its page
-                </Button>
-              )}
-              {!!foldersOf.get(w.ref_id)?.length && (
-                <Button variant="link" size="sm" className="h-auto gap-1 p-0" title="Its files, such as its setup" onClick={() => setOpen({ kind: "files", workspace: w, folders: foldersOf.get(w.ref_id)! })}>
-                  <FileCode className="size-3.5" />
-                  its files
-                </Button>
-              )}
-              {may && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon" aria-label={`Change ${w.name}`} disabled={busy}>
-                      <MoreHorizontal className="size-4" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem onSelect={() => setOpen({ kind: "add", workspace: w })}>Add repositories…</DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => setOpen({ kind: "rename", workspace: w })}>Rename…</DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem className="text-destructive" onSelect={() => setOpen({ kind: "delete", workspace: w })}>
-                      Delete…
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
-            </div>
-          </CardHeader>
-          <CardContent className="flex flex-col divide-y px-4">
-            {looking[w.ref_id] && !(chatOf.get(w.ref_id) && "session" in chatOf.get(w.ref_id)!) && (
-              <p className={`pb-2 text-sm ${looking[w.ref_id] === "looking" ? "text-muted-foreground" : ""}`}>
-                {looking[w.ref_id] === "looking"
-                  ? "Opening its chat…"
-                  : looking[w.ref_id] === "none"
-                    ? "No chat about its setup turned up: nothing on this box sets workspaces up, or its setup was refused."
-                    : "Its chat can't be opened from here: this box's strut can't find a chat about a workspace yet."}
-              </p>
-            )}
-            {!!w.environments?.length && (
-              <Environments
-                workspace={w.name}
-                uses={w.environments}
-                repositories={w.repositories.map((u) => byUrl.get(u)).filter((r): r is Repository => !!r)}
-                may={may}
-                busy={busy}
-                now={now}
-                editing={editing === w.name}
-                act={act}
-                takeOut={(url) => {
-                  const r = byUrl.get(url);
-                  if (r) setOpen({ kind: "take", workspace: w, repository: r });
-                }}
-              />
-            )}
-            {!w.environments?.length && w.repositories.map((url) => {
-              const r = byUrl.get(url);
-              if (!r) return null;
-              return (
-                <div key={url} className="flex items-start gap-3 py-2">
-                  <div className="flex min-w-0 flex-1 flex-col">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium">{r.name}</span>
-                      {r.branch && (
-                        <span className="flex items-center gap-1 font-mono text-xs text-muted-foreground" title="its default branch">
-                          <GitBranch className="size-3" />
-                          {r.branch}
-                        </span>
-                      )}
-                      <span className="text-xs text-muted-foreground" title={r.head ? `head ${r.head}` : undefined}>
-                        {ago(r.checked, now)}
-                      </span>
-                    </div>
-                    <span className="truncate text-xs text-muted-foreground select-all">{r.url}</span>
-                    {r.problem && <span className="text-xs text-destructive">{r.problem}</span>}
-                  </div>
-                  {may && w.repositories.length > 1 && (
-                    <Button variant="ghost" size="icon" aria-label={`Take ${r.name} out of ${w.name}`} title={`Take it out of ${w.name}`} disabled={busy} onClick={() => setOpen({ kind: "take", workspace: w, repository: r })}>
-                      <X className="size-4" />
-                    </Button>
+      {data?.workspaces.map((w) => {
+        const chat = chatOf.get(w.ref_id);
+        const folders = foldersOf.get(w.ref_id) ?? [];
+        const hasEnvironments = !!w.environments?.length;
+        // The Environments tab: once it has one, or to add the first.
+        const tabs = hasEnvironments || may;
+        const view: View = tabs ? (views[w.name] ?? "repositories") : "repositories";
+        const settings = (url: string) => {
+          const r = byUrl.get(url);
+          if (r) setOpen({ kind: "repository", repository: r });
+        };
+        const opens = (chat && "session" in chat) || w.page || folders.length > 0;
+        return (
+          <Tabs
+            key={w.name}
+            value={view}
+            onValueChange={(v) => {
+              setViews((was) => ({ ...was, [w.name]: v as View }));
+              // Edit environments ends with its tab.
+              if (v !== "environments") setEditing((e) => (e === w.name ? undefined : e));
+            }}
+          >
+            <Card className="gap-2 py-4">
+              <CardHeader className="flex flex-row flex-wrap items-center gap-x-4 gap-y-2 px-4">
+                <CardTitle className="font-mono text-base">{w.name}</CardTitle>
+                {tabs && (
+                  <TabsList className="h-8">
+                    <TabsTrigger value="repositories" className="text-xs">
+                      Repositories
+                    </TabsTrigger>
+                    <TabsTrigger value="environments" className="text-xs">
+                      Environments
+                    </TabsTrigger>
+                  </TabsList>
+                )}
+                <div className="ml-auto flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
+                  {hasEnvironments && <Waiting workspace={w.name} may={may} busy={busy} editing={editing === w.name} showEdit={view === "environments"} onEdit={() => setEditing((e) => (e === w.name ? undefined : w.name))} />}
+                  {(opens || may) && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon" aria-label={`More for ${w.name}`} disabled={busy}>
+                          <MoreHorizontal className="size-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        {chat && "session" in chat && (
+                          <DropdownMenuItem title={chat.title ? `${chat.title}, in Jamie` : "Its chat, in Jamie"} onSelect={() => openChat(chat.session)}>
+                            <MessageSquare className="size-4" />
+                            Chat
+                          </DropdownMenuItem>
+                        )}
+                        {w.page && (
+                          <DropdownMenuItem title={`${w.page.name}, in the Knowledge app`} onSelect={() => void host.openLink(appLink(KNOWLEDGE, { node: w.page!.ref_id }))}>
+                            <BookOpen className="size-4" />
+                            Page
+                          </DropdownMenuItem>
+                        )}
+                        {folders.length > 0 && (
+                          <DropdownMenuItem title="Its files, such as its setup" onSelect={() => setOpen({ kind: "files", workspace: w, folders })}>
+                            <FileCode className="size-4" />
+                            Files
+                          </DropdownMenuItem>
+                        )}
+                        {opens && may && <DropdownMenuSeparator />}
+                        {may && (
+                          <>
+                            <DropdownMenuItem onSelect={() => setOpen({ kind: "add", workspace: w })}>Add repositories…</DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => setOpen({ kind: "rename", workspace: w })}>Rename…</DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem className="text-destructive" onSelect={() => setOpen({ kind: "delete", workspace: w })}>
+                              Delete…
+                            </DropdownMenuItem>
+                          </>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   )}
                 </div>
-              );
-            })}
-            {!w.environments?.length && <Environments workspace={w.name} uses={[]} repositories={[]} may={may} busy={busy} now={now} editing={false} act={act} />}
-          </CardContent>
-        </Card>
-      ))}
+              </CardHeader>
+              <CardContent className="flex flex-col px-4">
+                {looking[w.ref_id] && !(chat && "session" in chat) && (
+                  <p className={`pb-2 text-sm ${looking[w.ref_id] === "looking" ? "text-muted-foreground" : ""}`}>
+                    {looking[w.ref_id] === "looking"
+                      ? "Opening its chat…"
+                      : looking[w.ref_id] === "none"
+                        ? "No chat about its setup turned up: nothing on this box sets workspaces up, or its setup was refused."
+                        : "Its chat can't be opened from here: this box's strut can't find a chat about a workspace yet."}
+                  </p>
+                )}
+                <TabsContent value="repositories" className="flex flex-col divide-y">
+                  {w.repositories.map((url) => {
+                    const r = byUrl.get(url);
+                    if (!r) return null;
+                    return (
+                      <div key={url} className="flex items-start gap-3 py-2">
+                        <div className="flex min-w-0 flex-1 flex-col">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {may ? (
+                              <button type="button" className="font-medium hover:underline" disabled={busy} title="Its settings" onClick={() => settings(url)}>
+                                {r.name}
+                              </button>
+                            ) : (
+                              <span className="font-medium">{r.name}</span>
+                            )}
+                            {r.branch && (
+                              <span className="flex items-center gap-1 font-mono text-xs text-muted-foreground" title="its default branch">
+                                <GitBranch className="size-3" />
+                                {r.branch}
+                              </span>
+                            )}
+                            <span className="text-xs text-muted-foreground" title={r.head ? `head ${r.head}` : undefined}>
+                              {ago(r.checked, now)}
+                            </span>
+                          </div>
+                          <span className="truncate text-xs text-muted-foreground select-all">{r.url}</span>
+                          {r.problem && <span className="text-xs text-destructive">{r.problem}</span>}
+                        </div>
+                        {may && w.repositories.length > 1 && (
+                          <Button variant="ghost" size="icon" aria-label={`Take ${r.name} out of ${w.name}`} title={`Take it out of ${w.name}`} disabled={busy} onClick={() => setOpen({ kind: "take", workspace: w, repository: r })}>
+                            <X className="size-4" />
+                          </Button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </TabsContent>
+                {tabs && (
+                  <TabsContent value="environments">
+                    <Environments
+                      workspace={w.name}
+                      uses={w.environments ?? []}
+                      repositories={w.repositories.map((u) => byUrl.get(u)).filter((r): r is Repository => !!r)}
+                      may={may}
+                      busy={busy}
+                      now={now}
+                      editing={editing === w.name}
+                      act={act}
+                      settings={settings}
+                      takeOut={(url) => {
+                        const r = byUrl.get(url);
+                        if (r) setOpen({ kind: "take", workspace: w, repository: r });
+                      }}
+                    />
+                  </TabsContent>
+                )}
+              </CardContent>
+            </Card>
+          </Tabs>
+        );
+      })}
+
+      {open?.kind === "repository" && (
+        <RepositoryDialog repository={open.repository} busy={busy} onClose={close} onSave={(ships, image) => done(() => client.run(SHIPS, shipsConfig(open.repository.url, ships, image)))} />
+      )}
 
       {open?.kind === "setup" && (
         <SetUpDialog suggested={open.suggested} names={reachName} busy={busy} onClose={close} onSetUp={(note) => setUp(() => client.run<{ workspace: string }>(DEFAULT, note ? { note } : {}))} />

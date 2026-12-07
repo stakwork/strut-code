@@ -21,7 +21,7 @@ secret.
 | `concepts/Code Change.md` | The `Code Change` page, a kind of job under strut's `Job`: how a change to one of the box's repositories is made and how it ends (below) |
 | `concepts/Recent Workspaces.md` | The `Recent Workspaces` page, under strut's `Recent Work`: every agent turn opens with the box's workspaces and their repositories, the ones the person chatted about lately first (below) |
 | `concepts/Codebase.md` | The `Codebase` page, a root: short, and it stays as it is. Under it go a page for each workspace that has been baked, and later a page for each repository and each feature |
-| `apps/code/` | **Code**, every person's app, about making workspaces: a card for each, with its repositories, each with its branch and when it was last checked, a link to its page once it is baked, a link to the viewer's chat about it, and its files, such as its setup, once a package keeps some on it (`src/files.ts`). **New workspace** takes a name and repositories ticked from what the viewer's accounts reach (strut's `git/repositories`) or added by address. It and the suggested default's **Set up** take optional **Additional information**, and right after either the app opens Jamie in the chat about the new workspace (`src/chat.ts`). A card's menu adds repositories, renames and deletes; a repository is taken out with its ×. Opened with an address (`add`), it opens New workspace with it filled in (`src/input.ts`) Once a workspace uses an environment, its card is a table: its repositories down, its environments across, each cell what that environment reads (`:stable`, `@main`, a release's tag) and *Up to date* or how many pull requests wait for it; pressing the count lists them, with **Copy as notes**. The card's top line says what waits ("9 waiting for prod · 2 for staging"), and **Edit environments** shows the controls that change them (`src/environments.tsx`, `src/cells.ts`) |
+| `apps/code/` | **Code**, every person's app, about making workspaces: a card for each, with its repositories, each with its branch and when it was last checked. The card's ⋯ menu opens the viewer's chat about it, its page once it is baked, and its files, such as its setup, once a package keeps some on it (`src/files.ts`). **New workspace** takes a name and repositories ticked from what the viewer's accounts reach (strut's `git/repositories`) or added by address. It and the suggested default's **Set up** take optional **Additional information**, and right after either the app opens Jamie in the chat about the new workspace (`src/chat.ts`). The same menu adds repositories, renames and deletes; a repository is taken out with its ×, and pressing its name opens its settings: how it ships, the first section of one dialog that later features add theirs to (`src/repository.tsx`). Opened with an address (`add`), it opens New workspace with it filled in (`src/input.ts`). A card has two tabs, **Repositories** (the list) and **Environments**, shown once it uses an environment or to a viewer who may add one. Environments is a table: its repositories down, its environments across, each cell what that environment reads (`:stable`, `@main`, a release's tag) and *Up to date* or how many pull requests wait for it; pressing the count lists them, with **Copy as notes**. The card's top line says what waits ("9 waiting for prod · 2 for staging"), and on the Environments tab **Edit environments** shows the controls that change them (`src/environments.tsx`, `src/cells.ts`) |
 | `workflows/check.yaml` | Every 15 minutes (`schedules:` in `strut.yaml`): `heads`, then `ingest` on each repository whose head is not ingested. It writes no workspace |
 | `workflows/ingest.yaml` | Takes a repository in at its head. Today it only records the commit: a parser plugs in here, before `record` |
 | `steps/repositories.ts` | The job agent's tool and the app's read: the workspaces and their repositories, each workspace's page, and what the forges reach as the caller |
@@ -114,16 +114,16 @@ How it holds together:
   the host's side panel (`appLink("strut/jamie", { session }, { open:
   "page" })`): the person lands in their chat with the job already
   running, with no extra click. When no chat turns up (nothing on the box
-  sets workspaces up, or its setup refused), the card says so. Each card
-  links the viewer's chat about its workspace, the newest, and opens Jamie
-  the same way; its link to the workspace's page in Knowledge opens
+  sets workspaces up, or its setup refused), the card says so. Each card's
+  ⋯ menu opens the viewer's chat about its workspace, the newest, in Jamie
+  the same way; its Page, the workspace's page in Knowledge, opens
   beside. Code names no package and starts nothing itself.
 - **A workspace's files are shown, never written.** What packages keep
   on a `Workspace` node (strut's files on a node, stakwork/strut#851), such
   as the setup `stadeum/pods` keeps there (`.pod/`: its Dockerfile,
   compose file and scripts, a version at each bake), Code reads with
   strut's `node/files`: `list: true` for every package's folder on the
-  node, then one folder at one version. A card links **its files** when
+  node, then one folder at one version. A card's menu has **Files** when
   some folder's newest version has any; the dialog shows each folder by
   its package, each version with files (newest first) and each file's
   text, or its size when it isn't text. A folder whose newest version is
@@ -340,6 +340,16 @@ boxes on each tag), come later.
 
 ## Versions
 
+- **0.11.1** The Code app's card has two tabs, **Repositories** (the list
+  as before 0.11.0) and **Environments** (0.11.0's table), so a workspace
+  with an environment keeps its list. What waits stays on the card's top
+  line on either tab; Edit environments is on the Environments tab and
+  ends when the card leaves it. A repository's name opens its settings,
+  one dialog with a section for each thing the box does with it: How it
+  ships first, opening on Image for one that ships no way yet. Its chat,
+  page and files move into the card's ⋯ menu, beside Add repositories,
+  Rename and Delete. In Edit environments, "Not shipped" is underlined,
+  under the name and in the row's cell, and both open the settings.
 - **0.11.0** Environments: the `Environment` type (one per name for the
   whole box, linked from each workspace that uses it by `DEPLOYS_TO`),
   `ships` and `image` on `Repository`, the `environments`, `environment`

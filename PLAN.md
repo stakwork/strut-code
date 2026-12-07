@@ -1,9 +1,8 @@
 # Environments: what each one runs
 
-> **Status (2026-12-06): item 1 of §6 is merged (stakwork/strut#1097), item 2
-> is built and in review (stakwork/strut-code#24), items 3 and 4 are built
-> and in review (stakwork/strut#1098, and on stakwork/strut-code#24), and
-> Promote (item 5) is proposed.** Item 4 is on item 2's pull
+> **Status (2026-12-06): items 1 to 4 of §6 are built and merged
+> (stakwork/strut#1097, stakwork/strut-code#24, stakwork/strut#1098), and
+> Promote (item 5) is proposed.** Item 4 went in on item 2's pull
 > request, not one of its own (the owner, 2026-12-06: *"you can 'stack' -
 > just keep on the same PR. No need for new prs for the same part of the
 > plan"*). The
@@ -431,7 +430,7 @@ g. **A whole workspace at once.** One Promote for every repository with
    stakwork/strut#1097. A remote's refs and the commit each points at,
    annotated tags given as their commits, with no clone, as the run's
    person (`effect: read`). Includes a test and a line in `docs/steps.md`.
-2. **This package.** Built, in review: stakwork/strut-code#24.
+2. **This package.** Merged: stakwork/strut-code#24.
    - `graph/Environment.yaml`, `ships` and `image` on
      `graph/Repository.yaml`, and `DEPLOYS_TO` on `graph/Workspace.yaml`;
    - the readers for the three kinds, and the `environments` step;
@@ -445,7 +444,7 @@ g. **A whole workspace at once.** One Promote for every repository with
    - the version bump.
 
    It needs item 1 on strut's `main`.
-3. **strut: `git/compare { repo, pairs }`.** Built, in review:
+3. **strut: `git/compare { repo, pairs }`.** Merged:
    stakwork/strut#1098. What one commit
    has that another lacks, as a list and a count each way, for several
    pairs on one fetch, from the remote's commits fetched without their
@@ -453,7 +452,7 @@ g. **A whole workspace at once.** One Promote for every repository with
    Includes a test, one that `git/checkout`'s cache is left whole, and a
    line in `docs/steps.md`.
 4. **This package, on item 2's pull request (stakwork/strut-code#24): what
-   is waiting.** Built, in review.
+   is waiting.** Merged, with item 2.
    - each cell's `waiting` and `only` in `environments`, and `commit` with
      each cell's `has`;
    - the table as §3 draws it: cells that name what they read, *Up to

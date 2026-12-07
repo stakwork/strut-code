@@ -177,8 +177,8 @@ b. **Promote from the table.** A row's Promote moves the environment on
    promote. For us that is a GitHub workflow given the commit, which is
    `github/dispatch-workflow`, a person's act on a card. A package moves
    its `stable` branch. Until then, `scripts/promote.sh`.
-c. **Who runs it.** The boxes on each tag and what each one actually runs:
-   each box's ops already reports its images' revisions to stadeum-ui.
+c. **Where each environment runs:** the `Deployment` type, written by
+   other packages (the last section).
 d. **Other sources from packages.** A Fly app, a Vercel project or an AWS
    service is not a tag in a registry, so each would be a package that adds
    a kind of source, chosen per cell. Reuse whatever strut's source-control
@@ -219,3 +219,35 @@ Both run in CI with no network beyond what `package.test.ts` reaches today.
 3. **The edge's name.** Is `DEPLOYS_TO` right?
 4. **Staging for packages.** Do staging boxes follow the packages at
    `@main`?
+
+## Later: deployments, where an environment runs
+
+**The owner's direction (2026-12-06), not in the first build:** *"Deployment
+node type written by other packages. So our own 'stadeum-fleet' would be a
+private package that we run just for ourselves to see them in the app."*
+
+An environment is what should run. A **deployment** is a place that does:
+one Stadeum box, one Vercel deployment, one AWS service in one region. It
+follows one environment and runs some version, which can be behind while
+it catches up.
+
+- On Vercel each environment has one deployment and the switch is
+  instant, so the two look like one thing. Our prod is one environment
+  with many deployments: every box on `stable`, each catching up in its
+  own upkeep window. An AWS service rolled out region by region has the
+  same shape.
+- **A group is an environment.** Boxes that should take changes before
+  the rest follow a tag of their own (`early`): an environment between
+  staging and prod, with no idea of a group beside it.
+- **A `Deployment` type, written by other packages.** A package that knows
+  where things run writes one `Deployment` for each place: linked to the
+  environment it follows, with what it runs and when it was last seen.
+  Code declares the type and its contract on the `Repositories` page, reads
+  the nodes by type, and shows them under each environment ("41 boxes · 3
+  still on 7c1d…"). It names no package: a fleet package, an AWS package
+  and a Vercel package each fill it.
+- **Ours: a private `stadeum-fleet` package**, installed only on our own
+  box. The fleet knows which boxes exist, and each box's ops already
+  reports its images' commits to its own stadeum-ui, but nothing brings
+  the two together yet. The package would, and would write a `Deployment`
+  for each box, so we see them in the Code app.

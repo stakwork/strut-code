@@ -34,7 +34,9 @@ The question behind it: which pull requests got into prod.
 | 6 | Reading an image tag | **This package's own step**, over the registry's API, which is the same on every registry. No GitHub API (§2) | proposed |
 | 7 | Reading a branch or a release | **A new strut step, `git/remote-refs`**: a remote's branches and tags with their commits, as `git ls-remote` lists them, on any git host (§2) | proposed: a small strut change |
 | 8 | Read live or kept | **Read live**, when the app shows the table and when Jamie asks (open question 1) | proposed |
-| 9 | Promote | **Unchanged for now**: `scripts/promote.sh`, or Jamie's card for `github/dispatch-workflow` (stakwork/strut#1092). A Promote in the table comes later (§5) | proposed |
+| 9 | Promote | **A Promote on a cell, and Jamie's card for the same act**: the repository's own promote workflow, run with what the environment on the left runs (§3, §4) | proposed: the owner asked *"where is promote button?"* (2026-12-06) |
+| 10 | "Is this pull request live?" | **`environments { commit }`** says, for each environment, whether it has that commit, on a new strut step, `git/contains` (§2, §4) | proposed: the owner (2026-12-06: *"The real UX is being able to ask Jamie if a PR is live on prod or staging"*) |
+| 11 | The table | **Closed by default**: one line for each workspace, which opens the table (§3) | proposed: the owner, of the table (2026-12-06: *"it doesn't actually look that useful"*) |
 
 ## 1. Environment, and how a repository ships
 
@@ -69,6 +71,7 @@ to the environments it uses, `Workspace -[DEPLOYS_TO]-> Environment`:
 | --- | --- |
 | `ships` | One of three words: `image`, `branch` or `release`. Absent: not shipped (sphinx-rs, Peel), and its row says so |
 | `image` | The image's address with no tag, when `ships` is `image`: `ghcr.io/stakwork/strut`, `sphinxlightning/sphinx-voice` |
+| `promote` | The workflow in the repository that moves an environment: `promote-image.yml`. Absent: no Promote (§3) |
 
 The three are kinds of source, not node types: the values of a string
 field, each a rule this package reads a cell by (§2). A kind a package
@@ -95,15 +98,16 @@ environment) is then:
 Nobody types a cell. Our whole setup is two environments and how each of
 nine repositories ships:
 
-| Repository | `ships`, `image` | staging | prod |
-| --- | --- | --- | --- |
-| strut | `image`, `ghcr.io/stakwork/strut` | `:latest` | `:stable` |
-| stadeum | `image`, `ghcr.io/stakwork/stadeum-ui` | `:latest` | `:stable` |
-| sphinx-voice | `image`, `sphinxlightning/sphinx-voice` | `:latest` | `:stable` |
-| mothership | `image`, `ghcr.io/stakwork/mothership` | `:latest` | `:stable` |
-| sphinx (the daemon) | `image`, `ghcr.io/stakwork/sphinx-daemon` | `:latest` | `:stable` |
-| strut-code, strut-github, strut-canvas, strut-workers, strut-pods | `branch` | `@main` | `@stable` |
-| sphinx-rs, Peel | (none) | | |
+| Repository | `ships`, `image` | `promote` | staging | prod |
+| --- | --- | --- | --- | --- |
+| strut | `image`, `ghcr.io/stakwork/strut` | `promote-image.yml` | `:latest` | `:stable` |
+| stadeum | `image`, `ghcr.io/stakwork/stadeum-ui` | `promote-images.yml` | `:latest` | `:stable` |
+| sphinx-voice | `image`, `sphinxlightning/sphinx-voice` | `promote-image.yml` | `:latest` | `:stable` |
+| mothership | `image`, `ghcr.io/stakwork/mothership` | `promote-image.yml` | `:latest` | `:stable` |
+| sphinx (the daemon) | `image`, `ghcr.io/stakwork/sphinx-daemon` | `promote-daemon.yml` | `:latest` | `:stable` |
+| strut-code, strut-github, strut-canvas, strut-workers | `branch` | `promote.yml` | `@main` | `@stable` |
+| strut-pods | `branch` | (none yet) | `@main` | `@stable` |
+| sphinx-rs, Peel | (none) | | | |
 
 - staging is `{ tag: latest, branch: main, prerelease: true }`, and prod is
   `{ tag: stable, branch: stable }`.
@@ -158,21 +162,37 @@ release needs no GitHub API. What git does not know is the release GitHub
 marks Latest, or one ticked as a pre-release with no suffix. A forge's own
 package could add those later.
 
+**Whether a cell has a commit.** A second new strut step,
+`git/contains { repo, commit, in }`, says whether `commit` is in the
+history of each commit in `in`. It fetches the remote's commits without
+their files (`git fetch --filter=tree:0`) into the cache `git/checkout`
+keeps (`cacheFor`), so a later ask fetches only what is new, and answers
+each with `git merge-base --is-ancestor`. It runs as the person, with their
+token for the host, as `git/remote-refs` does, on any git host. A commit
+the remote does not have is a `problem`, not a no.
+
 **What a cell says beside its neighbour.** Two cells in a row with the
-same commit read as the same. How far apart two different ones are needs
-git's history (§5a).
+same commit read as the same. How far apart two different ones are, and
+which pull requests lie between them, stays later (§5a).
 
 ## 3. The Code app
 
-Each workspace's card gets an **Environments** section: its repositories
-down, its environments across.
+Each workspace's card gets an **Environments** section. It is closed: one
+line that names the environments and the repositories that differ between
+them ("the same everywhere" when none do).
+
+```
+Environments   staging · prod   3 differ: strut, sphinx-voice, strut-code   ›
+```
+
+It opens to the table, its repositories down, its environments across:
 
 ```
 Environments                      staging          prod
-strut                             9603d68 · 2h     a8120e5 · 2d
+strut                             9603d68 · 2h     a8120e5 · 2d   [Promote]
 stadeum                           f4da092 · 3h     same
-sphinx-voice                      0.43 · 1d        0.42 · 9d
-strut-code                        70cef26          0fe792f
+sphinx-voice                      0.43 · 1d        0.42 · 9d      [Promote]
+strut-code                        70cef26          0fe792f        [Promote]
 peel                              Not shipped
                                                    [Add environment]
 ```
@@ -187,7 +207,13 @@ peel                              Not shipped
 - An environment's menu edits it, for every workspace that uses it (it
   says how many), and takes it out of this workspace.
 - A repository's row has **Ships as**: Image (with its address,
-  placeholder `ghcr.io/acme/app`), Branches, Releases, or Not shipped.
+  placeholder `ghcr.io/acme/app`), Branches, Releases, or Not shipped, and
+  the workflow that promotes it (placeholder `promote.yml`).
+- **Promote** sits on a cell that differs from the one on its left, when
+  its repository has a `promote`. It moves that environment to what the
+  one on its left runs, with the `promote` step (§4; open question 5). The
+  cell then links to the workflow's run, and reads the new commit once the
+  tag moves.
 - The section appears once a workspace has an environment. Until then the
   card shows only **Add environment**.
 - Anyone changes them, each as themselves, only in the Code app: the rule
@@ -195,31 +221,41 @@ peel                              Not shipped
 
 ## 4. Jamie
 
-- **A new step, `environments { workspace? }`**, answers each workspace's
-  environments and every cell, read live. It is in `job.tools` and in the
-  app's grants, so a job answers "what is in prod?" and "is staging ahead
-  of prod for strut?"
+- **A new step, `environments { workspace?, commit? }`**, answers each
+  workspace's environments and every cell, read live. It is in `job.tools`
+  and in the app's grants, so a job answers "what is in prod?" and "is
+  staging ahead of prod for strut?" With a `commit`, each cell also says
+  whether it has it (`has`), through `git/contains`. So a job answers "is
+  #1234 on prod?": it takes the pull request's merge commit from its forge
+  (`stadeum/github/api`, `GET /repos/…/pulls/1234`, its
+  `merge_commit_sha`), then asks.
+- **A new step, `promote { repository, environment }`**, is what the
+  button runs. It runs the repository's `promote` workflow as the person,
+  with `github/dispatch-workflow`, given the left cell's `version` when it
+  shows one (sphinx-voice, mothership), else its `commit`, and for an image
+  the environment's tag as `channel`. A repository that ships as a branch
+  gets the commit alone: its workflow moves its own `stable`, as ours do.
+  Promoting is a person's act: from Jamie, a card that runs on the
+  person's yes. A job never promotes on its own. How the app's button gets
+  that yes is open question 5.
 - **`workspace`** also adds, changes and removes an environment and sets
   how a repository ships, so a job sets them up when a person asks.
 - **The `Repositories` page** (the contract) gains `Environment`, its link,
   `ships` and `image`, so another package reads them without requiring this one,
   as pods reads workspaces.
 
-"Did #1092 reach prod?" needs §5a.
+"Did #1092 reach prod?" is `environments { commit }`. Which pull requests
+are waiting between two environments is §5a.
 
 ## 5. Later, each its own change
 
-a. **How far apart, and which pull requests.** Whether one commit is in
-   another, and the commits between them, for any git host. This is a
-   question for strut's source-control work (the thread around
-   stakwork/strut#1092). With it: "5 commits behind", the pull requests
-   waiting between two environments, Jamie's answer to "did #1092 ship",
-   and environments on Jamie's pull request card.
-b. **Promote from the table.** A row's Promote moves the environment on
-   its right to what the one on its left runs, with that repository's own
-   promote. For us that is a GitHub workflow given the commit, which is
-   `github/dispatch-workflow`, a person's act on a card. A package moves
-   its `stable` branch. Until then, `scripts/promote.sh`.
+a. **How far apart, and which pull requests.** The commits between two
+   cells, for any git host, on the history `git/contains` fetches. With
+   it: "5 commits behind", the pull requests waiting between two
+   environments, and environments on Jamie's pull request card.
+b. **Promote off GitHub.** `promote` runs a GitHub workflow, so a
+   repository on another host shows no Promote. Another forge's CI would
+   come from a package for that forge, as §5d's sources do.
 c. **Where each environment runs:** the `Deployment` type, written by
    other packages (the last section).
 d. **Other sources from packages.** A Fly app, a Vercel project or an AWS
@@ -254,8 +290,20 @@ f. **Peel and sphinx-rs.** Peel ships through TestFlight and the App Store,
    - the version bump.
 
    It needs item 1 on strut's `main`.
+3. **strut: `git/contains { repo, commit, in }`.** Whether a commit is in
+   the history of each of a few others, from the remote's commits fetched
+   without their files into the git cache, as the run's person
+   (`effect: read`). Includes a test and a line in `docs/steps.md`.
+4. **This package, on item 2:**
+   - `commit` on `environments`, and each cell's `has`;
+   - `promote` on `graph/Repository.yaml`, set beside `ships`, and the
+     `promote` step, a person's act, in `job.tools` for Jamie's card;
+   - the section closed to one line, and Promote on a cell;
+   - the `Repositories` page, the README, tests and the version bump.
 
-Both run in CI with no network beyond what `package.test.ts` reaches today.
+   It needs item 3 on strut's `main`.
+
+Each runs in CI with no network beyond what the tests reach today.
 
 ## Open questions
 
@@ -266,6 +314,20 @@ Both run in CI with no network beyond what `package.test.ts` reaches today.
 2. **The edge's name.** Is `DEPLOYS_TO` right?
 3. **Staging for packages.** Do staging boxes follow the packages at
    `@main`?
+4. **Promoting a branch past a workflow change.** A workflow's own token
+   cannot move a branch to a commit that changes the repository's
+   workflows, which is why `scripts/promote.sh` moves canvas's and
+   workers' `stable` with a person's token. Should Promote move a branch
+   itself, as the person (`git/push`), instead of running its workflow?
+5. **The button's yes.** `github/dispatch-workflow` runs only as a
+   proposal a person accepted, and only an agent's tool call makes a
+   proposal: an app's page cannot. A click is the person's act only in
+   strut's own `strut/` apps (`github/merge-pr`'s Merge, `isFirstParty`),
+   and Code's app is `stadeum/code`. Either strut lets an app whose grants
+   name `github/dispatch-workflow` start it on the person's click, as Merge
+   does (a strut change, and a ruling on what a package's app may do as
+   the person), or Promote is Jamie's card alone and the cell says "Ask
+   Jamie to promote".
 
 ## Later: deployments, where an environment runs
 

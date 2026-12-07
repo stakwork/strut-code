@@ -28,10 +28,10 @@ The question behind it: which pull requests got into prod.
 | --- | --- | --- | --- |
 | 1 | Where it lives | **In this package**, beside workspaces and repositories, so a person tracks them in one place. Strut gains no seam for it | owner (2026-12-06: *"you want to track ones in one cohesive place right?"*) |
 | 2 | How it is stored | **A graph type, `Environment`** | owner (2026-12-06: *"This is a core thing that a software engineer deals with (repos, workspaces, environments)"*) |
-| 3 | What an environment is | **A name pointing at a version of each repository**: the image tag it runs, and the branch it runs for a repository that ships as a branch (§1) | proposed |
-| 4 | Choosing the source | **Per repository, the kind of source**: an image, its branches, or not shipped. The registry is in the image's address, as a forge is in a repository's (§1) | proposed: the owner asked for *"select your image source? (ghcr, dockerhub, etc)"* |
+| 3 | What an environment is | **A name pointing at a version of each repository**: the image tag it runs, the branch it runs, and whether it takes pre-releases (§1) | proposed |
+| 4 | Choosing the source | **Per repository, the kind of source**: an image, its branches, its releases, or not shipped. A kind is a value of the repository's `ships` field, not a node type. The registry is in the image's address, as a forge is in a repository's (§1) | proposed: the owner asked for *"select your image source? (ghcr, dockerhub, etc)"*; releases are the owner's (2026-12-06) |
 | 5 | Reading an image tag | **This package's own step**, over the registry's API, which is the same on every registry. No GitHub API (§2) | proposed |
-| 6 | Reading a branch | **Strut's `git/remote-head`**, given the branch (§2) | proposed: a small strut change |
+| 6 | Reading a branch or a release | **A new strut step, `git/remote-refs`**: a remote's branches and tags with their commits, as `git ls-remote` lists them, on any git host (§2) | proposed: a small strut change |
 | 7 | Read live or kept | **Read live**, when the app shows the table and when Jamie asks (open question 1) | proposed |
 | 8 | Promote | **Unchanged for now**: `scripts/promote.sh`, or Jamie's card for `github/dispatch-workflow` (stakwork/strut#1092). A Promote in the table comes later (§5) | proposed |
 
@@ -45,42 +45,59 @@ The question behind it: which pull requests got into prod.
 | `name` | The person's word for it: `staging`, `prod`. Unique within its workspace |
 | `tag` | The image tag it runs: `latest`, `stable` |
 | `branch` | The branch it runs, for a repository that ships as a branch: `main`, `stable` |
+| `prerelease` | Whether it runs a repository's newest pre-release, for one that ships by releases: true for staging, absent for prod |
 | `order` | Its column, left to right: the one closest to the code first |
 
 It is keyed by its workspace's `ref_id` and its name, so a workspace's
 rename keeps it. Deleting a workspace deletes its environments.
 
-**A repository's `ships`** is a new field on `Repository`, saying where its
-builds go:
+**How a repository ships** is two new fields on `Repository`:
 
-- an image's address with no tag: `ghcr.io/stakwork/strut`,
-  `sphinxlightning/sphinx-voice`;
-- `branch`, when an environment runs one of its branches (a strut package,
-  which boxes follow at `@stable`);
-- absent: not shipped (sphinx-rs, Peel). Its row says so.
+| Field | Holds |
+| --- | --- |
+| `ships` | One of three words: `image`, `branch` or `release`. Absent: not shipped (sphinx-rs, Peel), and its row says so |
+| `image` | The image's address with no tag, when `ships` is `image`: `ghcr.io/stakwork/strut`, `sphinxlightning/sphinx-voice` |
+
+The three are kinds of source, not node types: the values of a string
+field, each a rule this package reads a cell by (§2). A kind a package
+adds later (a Fly app, a Vercel project) would be another value (§5d).
+
+- **`image`**: the environment runs a build of the repository published to
+  a registry, at the environment's tag.
+- **`branch`**: the environment runs one of the repository's branches, as a
+  box follows a strut package at `@stable`.
+- **`release`**: the environment runs one of the repository's releases: its
+  newest, or its newest pre-release where the environment takes them. A
+  release is a git tag named as a version (`v1.4.0`, `1.4.0`). One with a
+  suffix (`v1.5.0-rc.1`) is a pre-release.
 
 How a repository ships is a fact about the repository, so it sits on the
 `Repository`, not on each environment. A **cell** (one repository in one
 environment) is then:
 
-- `<ships>:<tag>` for an image, such as `ghcr.io/stakwork/strut:stable`;
-- `<url>@<branch>` for one that ships as a branch, such as `strut-code@stable`.
+- `<image>:<tag>` for an image, such as `ghcr.io/stakwork/strut:stable`;
+- `<url>@<branch>` for a branch, such as `strut-code@stable`;
+- the newest version tag for a release (`v1.4.0`), or the newest counting
+  pre-releases (`v1.5.0-rc.1`) where the environment takes them.
 
-Nobody types a cell. Our whole setup is two environments and a `ships`
-on nine repositories:
+Nobody types a cell. Our whole setup is two environments and how each of
+nine repositories ships:
 
-| Repository | `ships` | staging | prod |
+| Repository | `ships`, `image` | staging | prod |
 | --- | --- | --- | --- |
-| strut | `ghcr.io/stakwork/strut` | `:latest` | `:stable` |
-| stadeum | `ghcr.io/stakwork/stadeum-ui` | `:latest` | `:stable` |
-| sphinx-voice | `sphinxlightning/sphinx-voice` | `:latest` | `:stable` |
-| mothership | `ghcr.io/stakwork/mothership` | `:latest` | `:stable` |
-| sphinx (the daemon) | `ghcr.io/stakwork/sphinx-daemon` | `:latest` | `:stable` |
+| strut | `image`, `ghcr.io/stakwork/strut` | `:latest` | `:stable` |
+| stadeum | `image`, `ghcr.io/stakwork/stadeum-ui` | `:latest` | `:stable` |
+| sphinx-voice | `image`, `sphinxlightning/sphinx-voice` | `:latest` | `:stable` |
+| mothership | `image`, `ghcr.io/stakwork/mothership` | `:latest` | `:stable` |
+| sphinx (the daemon) | `image`, `ghcr.io/stakwork/sphinx-daemon` | `:latest` | `:stable` |
 | strut-code, strut-github, strut-canvas, strut-workers, strut-pods | `branch` | `@main` | `@stable` |
 | sphinx-rs, Peel | (none) | | |
 
-- staging is `{ tag: latest, branch: main }`, and prod is `{ tag: stable,
-  branch: stable }`.
+- staging is `{ tag: latest, branch: main, prerelease: true }`, and prod is
+  `{ tag: stable, branch: stable }`.
+- Nothing of ours ships by `release`. sphinx-voice and mothership publish
+  on a release, but each release builds an image that carries its version,
+  so their image cells show it (`0.43`).
 - A repository with more than one image is tracked by one of them: strut by
   `strut` (strut-browser follows it), stadeum by `stadeum-ui` (ops is built
   from the same commit).
@@ -113,10 +130,21 @@ stadeum, sphinx-voice, mothership, sphinx) builds with
 token. A private image, a tag that is not there, or an image with no
 revision label each come back as a `problem` in words.
 
-**A branch.** Strut's `git/remote-head`, run as the person, as `check`
-already runs it, with their own token for the host. Today it asks only for
-`HEAD`. It takes an optional `ref` (one `git ls-remote <url>
-refs/heads/<ref>`), the one change strut makes (§6).
+**A branch or a release.** A new strut step, `git/remote-refs { repo,
+patterns? }`, lists a remote's refs and the commit each points at, as
+`git ls-remote <url> <patterns>` does: one request, no clone. It runs as
+the person, as `check` runs `git/remote-head` today, with their own token
+for the host.
+
+- A branch reads `refs/heads/<branch>`.
+- A release reads `refs/tags/*`, keeps the tags named as versions and takes
+  the highest in version order. An annotated tag answers with its commit
+  (git's `^{}` line).
+
+It is the one change strut makes (§6). It works on any git host, so a
+release needs no GitHub API. What git does not know is the release GitHub
+marks Latest, or one ticked as a pre-release with no suffix. A forge's own
+package could add those later.
 
 **What a cell says beside its neighbour.** Two cells in a row with the
 same commit read as the same. How far apart two different ones are needs
@@ -142,9 +170,10 @@ peel                              Not shipped
   it matches the cell to its left, and its `problem` when it could not be
   read.
 - **Add environment** asks for a name, a tag and a branch (placeholders
-  `staging`, `latest`, `main`). An environment's menu edits and removes it.
+  `staging`, `latest`, `main`), with a **Pre-releases** box. An
+  environment's menu edits and removes it.
 - A repository's row has **Ships as**: Image (with its address,
-  placeholder `ghcr.io/acme/app`), Branches, or Not shipped.
+  placeholder `ghcr.io/acme/app`), Branches, Releases, or Not shipped.
 - The section appears once a workspace has an environment. Until then the
   card shows only **Add environment**.
 - Anyone changes them, each as themselves, only in the Code app: the rule
@@ -156,10 +185,10 @@ peel                              Not shipped
   environments and every cell, read live. It is in `job.tools` and in the
   app's grants, so a job answers "what is in prod?" and "is staging ahead
   of prod for strut?"
-- **`workspace`** also adds, changes and removes an environment and sets a
-  repository's `ships`, so a job sets them up when a person asks.
-- **The `Repositories` page** (the contract) gains `Environment`, its link
-  and `ships`, so another package reads them without requiring this one,
+- **`workspace`** also adds, changes and removes an environment and sets
+  how a repository ships, so a job sets them up when a person asks.
+- **The `Repositories` page** (the contract) gains `Environment`, its link,
+  `ships` and `image`, so another package reads them without requiring this one,
   as pods reads workspaces.
 
 "Did #1092 reach prod?" needs §5a.
@@ -181,27 +210,33 @@ c. **Where each environment runs:** the `Deployment` type, written by
    other packages (the last section).
 d. **Other sources from packages.** A Fly app, a Vercel project or an AWS
    service is not a tag in a registry, so each would be a package that adds
-   a kind of source, chosen per cell. Reuse whatever strut's source-control
-   work settles for picking a package's step, rather than a second way.
+   a kind of source: another value of `ships`. A repository could then ship
+   one way to staging and another to prod, so the kind might move to each
+   cell. Reuse whatever strut's source-control work settles for picking a
+   package's step, rather than a second way.
 e. **Private images.** A token for each registry host, kept in strut and
    given to the registry alone, as git's tokens are.
 f. **Peel and sphinx-rs.** Peel ships through TestFlight and the App Store,
-   and sphinx-rs ships inside Peel and the daemon. Neither has a tag.
+   and sphinx-rs ships inside Peel and the daemon. Neither publishes an
+   image or tags its releases.
 
 ## 6. Work items, one PR each
 
-1. **strut: `git/remote-head { ref? }`.** Reads one branch's head instead
-   of `HEAD`'s. Includes a test and a line in `docs/steps.md`.
+1. **strut: `git/remote-refs { repo, patterns? }`.** A remote's refs and
+   the commit each points at, annotated tags given as their commits, with
+   no clone, as the run's person (`effect: read`). Includes a test and a
+   line in `docs/steps.md`.
 2. **This package:**
-   - `graph/Environment.yaml`, `ships` on `graph/Repository.yaml` and
-     `DEPLOYS_TO` on `graph/Workspace.yaml`;
-   - the image reader and the `environments` step;
-   - environments and `ships` in `workspace`, with deletion alongside a
-     workspace;
+   - `graph/Environment.yaml`, `ships` and `image` on
+     `graph/Repository.yaml`, and `DEPLOYS_TO` on `graph/Workspace.yaml`;
+   - the readers for the three kinds, and the `environments` step;
+   - environments and how a repository ships in `workspace`, with
+     deletion alongside a workspace;
    - the app's section;
    - the `Repositories` page and the README;
    - tests in `package.test.ts`, with a registry served on the runner (as
-     the private repository is) and a branch read through strut;
+     the private repository is), and a branch and release tags read
+     through strut from the runner's own repository;
    - the version bump.
 
    It needs item 1 on strut's `main`.

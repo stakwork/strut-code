@@ -1,15 +1,19 @@
 # Environments: what each one runs
 
-> **Status (2026-12-06): items 1 to 4 of §6 are built and merged
+> **Status (2026-12-07): items 1 to 4 of §6 are built and merged
 > (stakwork/strut#1097, stakwork/strut-code#24, stakwork/strut#1098), and
-> Promote (item 5) is proposed.** Item 4 went in on item 2's pull
+> Promote (items 5 and 6) is proposed.** Promote is an admin's (the owner,
+> 2026-12-07), which answers open question 5 (proposed). Item 4 went in
+> on item 2's pull
 > request, not one of its own (the owner, 2026-12-06: *"you can 'stack' -
 > just keep on the same PR. No need for new prs for the same part of the
 > plan"*). The
 > rulings are the owner's, dated; the rest is proposed. Read against
 > stakwork/strut-code `main` @70cef26 and stakwork/strut `main` @9603d68,
 > and from the stories on against stakwork/strut-code#24 @b71f344 and
-> stakwork/strut `main` @ab6dfffa. This file sits at
+> stakwork/strut `main` @ab6dfffa, and Promote's admin rule against
+> stakwork/strut-code `main` @54d9534 and stakwork/strut `main`
+> @e9950222. This file sits at
 > the top of the repository, not in a `plans/` folder, because strut refuses
 > a package with a folder it does not know (`readPackage`,
 > src/packages/format.ts), as stakwork/pods keeps its `PLAN.md`.
@@ -42,7 +46,8 @@ the rest, and which come first, the same day (*"Stories look right"*).
    waiting for it, by title, as GitHub's "Generate release notes" lists
    them. For a whole workspace: "what's waiting for prod?"
 3. Promoting a repository to prod: see the pull requests that go, press
-   Promote, and keep that list as the notes of what went.
+   Promote, and keep that list as the notes of what went. Only an admin
+   of the server promotes (the owner, 2026-12-07).
 4. "Set up staging and prod for this workspace": Jamie reads the
    repositories and fills them in. Nobody fills a form.
 5. A repository with one environment: "is it live?" works, with no
@@ -67,7 +72,8 @@ the rest, and which come first, the same day (*"Stories look right"*).
 12. Promoting part of what waits: "up to #1090 but not #1092".
 13. An order between repositories: "not strut-code 0.11.0 before the strut
     it needs".
-14. Who may promote, freezes, canaries.
+14. Freezes, canaries. (Who may promote was here: it is now an admin,
+    story 3.)
 
 ## Decided
 
@@ -81,13 +87,14 @@ the rest, and which come first, the same day (*"Stories look right"*).
 | 6 | Reading an image tag | **This package's own step**, over the registry's API, which is the same on every registry, so any one reads by its address: ghcr, Docker Hub, Harbor, the clouds'. No GitHub API (§2) | owner (2026-12-06): asked whether it should be a package of its own, no, as long as it is *"super generic (and we can add other ones like harbor later, right)"* |
 | 7 | Reading a branch or a release | **A new strut step, `git/remote-refs`**: a remote's branches and tags with their commits, as `git ls-remote` lists them, on any git host (§2) | proposed: a small strut change |
 | 8 | Read live or kept | **Read live**, when the app shows the table and when Jamie asks (open question 1) | proposed |
-| 9 | Promote | **A Promote in the list of what is waiting, and Jamie's card for the same act**: the repository's own promote workflow, run with what the environment on the left runs (§3, §4) | proposed: the owner asked *"where is promote button?"* (2026-12-06) |
+| 9 | Promote | **A Promote in the list of what is waiting, and Jamie's card for the same act**, both an admin's (row 16): the repository's own promote workflow, run with what the environment on the left runs (§3, §4) | proposed: the owner asked *"where is promote button?"* (2026-12-06) |
 | 10 | "Is this pull request live?" | **`environments { repository, commit }`** says, for each environment, whether it has that commit, on a new strut step, `git/compare` (§2, §4) | proposed: the owner (2026-12-06: *"The real UX is being able to ask Jamie if a PR is live on prod or staging"*) |
 | 11 | The table | **The workspace's own list of repositories, in words**: each cell names what its environment reads (`:latest`, `@main`) and says *Up to date* or how many pull requests wait for it. Pressing the count lists them (§3) | owner (2026-12-06): of the table of commits, *"it doesn't actually look that useful"*; of a drawing with lines and dots, *"not super intuitive yet"*; of this one, drawn, *"that screenshot is good ya"* |
 | 12 | What it answers first | **The six stories of the first build** (the stories, above). What a box really runs is later, with deployments | owner (2026-12-06: *"Stories look right"*) |
 | 13 | Its names | **No name is built in.** A workspace's environments are whatever a person names them, in their order, one or many. `main` is not one: the first is compared with the head of the repository's default branch, whatever it is called (§2) | owner (2026-12-06: *for us "main" is "staging"!*); what the first is compared with is proposed |
 | 14 | What is waiting | **The commits between two cells, read with git** by a new strut step, `git/compare`, on any git host. Each shows as its pull request's title (§2) | proposed: the owner's second story (2026-12-06: *"seeing quickly how far behind a repo is"*) |
 | 15 | Generic, or not here | **Reading needs only git, or a registry's standard API**: no GitHub, and no images for a repository read from a branch or its release tags. What belongs to one vendor is a package of its own (§5d). The one piece that is GitHub's is the workflow Promote runs (§5b) | owner (2026-12-06: *"i want this to be useful but only if its generic. If its too specific it should be in a separate package, not Code"*) |
+| 16 | Who may promote | **An admin of this server**: the button shows to an admin alone, and only an admin accepts Jamie's card. Strut already knows both: `AppRef.admin` on a page's call and `StepDef.approver: "admin"` on a proposal (§3, §4) | owner (2026-12-07: *"promote via UI (would be admin-only)"*); how strut lets the click run is proposed (open question 5) |
 
 ## 1. Environment, and how a repository ships
 
@@ -331,8 +338,11 @@ peel            Not shipped
   and when it merged, linked to its commit. `:latest → :stable` says what
   Promote moves. **Copy as notes** copies the list as text.
 - **Promote is in that list, never on the row**, so a person sees what
-  goes before pressing it. It shows when the repository has a `promote`,
-  and moves the environment to what the one on its left runs, with the
+  goes before pressing it. It shows when the repository has a `promote`
+  and the viewer is an admin of this server (`repositories` says so on a
+  page's call, `admin` beside `may`, from strut's `ctx.app.admin`; the kit
+  does not tell a page). A member sees the list and Copy as notes, with no
+  button. It moves the environment to what the one on its left runs, with the
   `promote` step (§4; open question 5). The button then reads "Promoting…"
   beside a link to the workflow's run. Once the cell reads the new commit
   it says *Up to date*, and the list stays open as "Went to prod just now",
@@ -350,7 +360,8 @@ peel            Not shipped
 - The columns appear once a workspace has an environment. Until then the
   card shows only **Add environment**.
 - Anyone changes them, each as themselves, only in the Code app: the rule
-  that holds for workspaces (`refusal`, steps/_code.ts).
+  that holds for workspaces (`refusal`, steps/_code.ts). Promote alone is
+  an admin's (row 16).
 
 ## 4. Jamie
 
@@ -381,9 +392,18 @@ peel            Not shipped
   shows one (sphinx-voice, mothership), else its `commit`, and for an image
   the environment's tag as `channel`. A repository that ships as a branch
   gets the commit alone: its workflow moves its own `stable`, as ours do.
-  Promoting is a person's act: from Jamie, a card that runs on the
-  person's yes. A job never promotes on its own. How the app's button gets
-  that yes is open question 5.
+  Promoting is an admin's act (row 16), and it runs two ways:
+  - **From the app's button**: a page's call, refused unless it is the
+    Code app's own page (not a preview, not another app), shown to an
+    admin (`ctx.app.admin`), as `refusal` (steps/_code.ts) holds
+    workspaces to the Code app. The click is the admin's yes; strut lets
+    `github/dispatch-workflow` take it (item 6, open question 5).
+  - **From Jamie**: a card, since the step sets `approver: "admin"`
+    (strut's `StepDef.approver`, as `package/install` does). Only an admin
+    accepts it, and a turn whose person is known not to be an admin is
+    refused the card itself (`admin_required:`), so none waits on nobody.
+    It is in `job.tools` and `job.approve` (strut.yaml), so Jamie's call
+    is a card. A job never promotes on its own.
 - **`environment` and `ships`**, item 2's two write steps, add, change and
   remove an environment and set how a repository ships. (This plan first
   put them in `workspace`; they are steps of their own, so `workspace`
@@ -464,11 +484,38 @@ g. **A whole workspace at once.** One Promote for every repository with
    answered, and story 4 with item 2's steps.
 5. **This package, on item 4: Promote.**
    - `promote` on `graph/Repository.yaml`, set beside `ships`, and the
-     `promote` step, a person's act, in `job.tools` for Jamie's card;
-   - Promote in the list, and the list kept as the notes of what went;
-   - the `Repositories` page, the README, tests and the version bump.
+     `promote` step, an admin's act (§4): `approver: "admin"`, in
+     `job.tools` and `job.approve` for Jamie's card, and a page's call
+     refused unless it is the Code app's own, shown to an admin;
+   - `admin` on `repositories`' answer to a page's call, beside `may`;
+   - Promote in the list, for an admin alone, and the list kept as the
+     notes of what went;
+   - the `Repositories` page, the README, tests (a member's page call is
+     refused, an admin's runs, the card has `approver: "admin"`) and the
+     version bump.
 
-   It waits on open questions 4 and 5. With it, story 3 is answered.
+   It waits on open question 4, and on item 6 on strut's `main`: the
+   button for the click, and both ways for the token (Jamie's card too
+   calls `github/dispatch-workflow` from this package's step). With it,
+   story 3 is answered.
+6. **strut: `github/dispatch-workflow` on an admin's click** (open
+   question 5).
+   - It runs on a page's call (`pageCall`, with an `actor`) whose viewer
+     is an admin (`ctx.app.admin`), beside an accepted proposal, as
+     `github/merge-pr` runs on a first-party page's. Never a preview's
+     call (`isPreviewLabel`). A member's, a visitor's or a host's call
+     never carries `admin`, so it stays refused.
+   - Strut cannot tell a click from the page's own script, as with Merge.
+     What it trusts is the app: one whose grants name the step, from a
+     package an admin installed, in front of an admin.
+   - Its token is read as strut's git steps read theirs (`gitTokens`, the
+     run's token for github.com, which is `GITHUB_TOKEN`), not by name: a
+     package's step calls it with its own fenced secrets, and the fence
+     refuses any name the package did not declare (`fencedSecrets`,
+     src/packages/fence.ts). Code declares none.
+   - A test (an admin's page call runs, a member's and a preview's are
+     refused, a package step's call reads the token), and a line in
+     `docs/steps.md`.
 
 Each runs in CI with no network beyond what the tests reach today.
 
@@ -495,6 +542,12 @@ Each runs in CI with no network beyond what the tests reach today.
    does (a strut change, and a ruling on what a package's app may do as
    the person), or Promote is Jamie's card alone and the list says "Ask
    Jamie to promote".
+   **Proposed answer (2026-12-07), since Promote is an admin's (row 16):**
+   the first, held to an admin. Strut lets a page start
+   `github/dispatch-workflow` on an admin's click (item 6). That asks for a
+   smaller ruling than any viewer's click would: an admin installed the
+   package, and an admin is pressing the button. A member's click still
+   runs nothing.
 6. **A repository that differs from its environment.** An environment's
    tag and branch hold for every repository on the box (§1). So a
    repository that deploys prod from `main`, or has no staging, does not

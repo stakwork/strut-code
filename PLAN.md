@@ -1,7 +1,11 @@
 # Environments: what each one runs
 
-> **Status (2026-12-06): items 1 and 2 of §6 are built and in review
-> (stakwork/strut#1097, stakwork/strut-code#24); the rest is proposed.** The
+> **Status (2026-12-06): item 1 of §6 is merged (stakwork/strut#1097), item 2
+> is built and in review (stakwork/strut-code#24), items 3 and 4 are being
+> built, and Promote (item 5) is proposed.** Item 4 goes on item 2's pull
+> request, not one of its own (the owner, 2026-12-06: *"you can 'stack' -
+> just keep on the same PR. No need for new prs for the same part of the
+> plan"*). The
 > rulings are the owner's, dated; the rest is proposed. Read against
 > stakwork/strut-code `main` @70cef26 and stakwork/strut `main` @9603d68,
 > and from the stories on against stakwork/strut-code#24 @b71f344 and
@@ -220,28 +224,43 @@ release GitHub marks Latest, or one ticked as a pre-release with no suffix.
 A forge's own package could add those later.
 
 **What is between two commits.** A second new strut step,
-`git/compare { repo, base, head }`, answers what `head` has that `base`
-lacks:
+`git/compare { repo, pairs: [{ base, head }] }`, answers for each pair what
+`head` has that `base` lacks. A `base` or a `head` is a commit, a branch of
+the remote or a tag:
 
 - `ahead`: those commits, newest first, each with its id, its subject, the
   first line of its message's body, its date and whether it is a merge. It
   follows the first parent only (`git log --first-parent base..head`), so
   a merged pull request is one entry, not one for each commit inside it.
-  At most 200 come back, beside how many there are in all.
-- `behind`: how many `base` has that `head` lacks. Asked the other way
+  At most 200 come back, beside how many there are in all (`aheadCount`).
+- `behindCount`: how many `base` has that `head` lacks. Asked the other way
   round, they are the list.
 
+One call takes several pairs and fetches the repository once, because the
+table asks two or more of each repository every time it is shown. A commit
+the remote does not have is that pair's `problem`, not an empty answer, and
+the other pairs still answer.
+
 It fetches the remote's commits without their files
-(`git fetch --filter=tree:0`) into the cache `git/checkout` keeps
-(`cacheFor`), so a later ask fetches only what is new. It runs as the
+(`git fetch --filter=tree:0`) into **a cache of its own**, so a later ask
+fetches only what is new. Measured on stakwork/strut (3,252 commits,
+2026-12-06): 1.0 s and 2.3 MB the first time, 0.8 s after. It runs as the
 person, with their token for the host, as `git/remote-refs` does, on any
-git host. A commit the remote does not have is a `problem`, not an empty
-answer.
+git host, and it fetches every time: the fetch is what checks the person
+may read the repository.
+
+- **Never the cache `git/checkout` keeps** (`cacheFor`), which this plan
+  first said. A fetch without files into that cache marks its remote as one
+  to fetch the rest from later (`remote.origin.promisor`, with the filter
+  as its default), so every later `git/checkout` fetch leaves the files out
+  too (tested, 2026-12-06). A working copy carries no credential, so an
+  agent in one could then not read older commits' files on a private
+  repository.
 
 It is the step this plan first called `git/contains`. A commit is in a cell
-when the cell lacks nothing of it (`ahead` is empty with the cell as `base`
-and the commit as `head`), so one step answers both "is it in" and "what
-is between".
+when the cell lacks nothing of it (`aheadCount` is 0 with the cell as
+`base` and the commit as `head`), so one step answers both "is it in" and
+"what is between".
 
 **What a cell is waiting for.** A cell is compared with the cell on its
 left, and the first with the head of the repository's default branch.
@@ -318,14 +337,16 @@ peel            Not shipped
   beside a link to the workflow's run. Once the cell reads the new commit
   it says *Up to date*, and the list stays open as "Went to prod just now",
   the notes of what went, until it is closed.
-- **Changing them is as item 2 built it:** **Add environment** picks one of
+- **Changing them is behind one link, Edit environments**, at the card's
+  top right, as the drawing the owner approved has it, so the table itself
+  only reads. It opens what item 2 built: **Add environment** picks one of
   the box's environments, or makes a new one with a name, a tag and a
   branch (placeholders `staging`, `latest`, `main`) and a **Pre-releases**
-  box. An environment's menu, on its heading, edits it for every workspace
-  that uses it (it says which) and takes it out of this workspace. A row
-  has **Ships as**: Image (with its address, placeholder
-  `ghcr.io/acme/app`), Branches, Releases, or Not shipped, and with Promote
-  the workflow that promotes it (placeholder `promote.yml`).
+  box. An environment is edited for every workspace that uses it (it says
+  which) and taken out of this workspace. A repository has **Ships as**:
+  Image (with its address, placeholder `ghcr.io/acme/app`), Branches,
+  Releases, or Not shipped, and with Promote the workflow that promotes it
+  (placeholder `promote.yml`).
 - The columns appear once a workspace has an environment. Until then the
   card shows only **Add environment**.
 - Anyone changes them, each as themselves, only in the Code app: the rule
@@ -399,7 +420,7 @@ g. **A whole workspace at once.** One Promote for every repository with
 
 ## 6. Work items, one PR each
 
-1. **strut: `git/remote-refs { repo, patterns? }`.** Built, in review:
+1. **strut: `git/remote-refs { repo, patterns? }`.** Merged:
    stakwork/strut#1097. A remote's refs and the commit each points at,
    annotated tags given as their commits, with no clone, as the run's
    person (`effect: read`). Includes a test and a line in `docs/steps.md`.
@@ -417,11 +438,14 @@ g. **A whole workspace at once.** One Promote for every repository with
    - the version bump.
 
    It needs item 1 on strut's `main`.
-3. **strut: `git/compare { repo, base, head }`.** What one commit has that
-   another lacks, as a list and a count each way, from the remote's commits
-   fetched without their files into the git cache, as the run's person
-   (`effect: read`). Includes a test and a line in `docs/steps.md`.
-4. **This package, on item 2: what is waiting.**
+3. **strut: `git/compare { repo, pairs }`.** Being built. What one commit
+   has that another lacks, as a list and a count each way, for several
+   pairs on one fetch, from the remote's commits fetched without their
+   files into a cache of its own, as the run's person (`effect: read`).
+   Includes a test, one that `git/checkout`'s cache is left whole, and a
+   line in `docs/steps.md`.
+4. **This package, on item 2's pull request (stakwork/strut-code#24): what
+   is waiting.** Being built.
    - each cell's `waiting` and `only` in `environments`, and `commit` with
      each cell's `has`;
    - the table as §3 draws it: cells that name what they read, *Up to

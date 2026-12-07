@@ -42,8 +42,8 @@ import { address, askRemote, defaultWorkspace, noteOf, reach, recentItems, refus
 import { addressToAdd } from "./apps/code/src/input.ts";
 import { chatAbout, lookForChat } from "./apps/code/src/chat.ts";
 import { foldersOn, ordered, readFolder, shown } from "./apps/code/src/files.ts";
-import { branchOf, compareVersions, environmentName, imageAddress, newestRelease, readCells, registryOf, tagOf, versionOf } from "./steps/_environments.ts";
-import { table, type EnvRead } from "./apps/code/src/cells.ts";
+import { branchOf, changeOf, compareCells, compareVersions, environmentName, imageAddress, NO_COMPARE, newestRelease, readCells, registryOf, tagOf, versionOf, type Cell as ReadCell } from "./steps/_environments.ts";
+import { ago, countOf, notes, summary, table, type EnvRead } from "./apps/code/src/cells.ts";
 
 const STRUT = resolve(process.env["STRUT_DIR"] ?? "../strut");
 // Nobody's token: not this machine's, not its git's. github.com is read with none.
@@ -386,27 +386,214 @@ describe("environments, their parts", () => {
     ]);
   });
 
-  it("lays a workspace out as a table: its environments in order, a row for each repository, and a cell that runs what the one to its left runs as the same", () => {
+  it("reads a commit as its pull request's title, and the number the text gives, as a forge's release notes list them", () => {
+    const at = { commit: "c", date: "2026-12-06T10:00:00Z" };
+    // A merge: GitHub writes the pull request's title as the body's first line.
+    assert.deepEqual(changeOf({ ...at, subject: "Merge pull request #1092 from stakwork/feature/x", body: "github/dispatch-workflow: a job starts a workflow", merge: true }), {
+      ...at,
+      title: "github/dispatch-workflow: a job starts a workflow",
+      number: 1092,
+    });
+    // A merge with no body: its subject, whatever it says.
+    assert.deepEqual(changeOf({ ...at, subject: "Merge pull request #7 from acme/fix", merge: true }), { ...at, title: "Merge pull request #7 from acme/fix", number: 7 });
+    assert.deepEqual(changeOf({ ...at, subject: "Merge branch 'feature' into 'main'", body: "Fix the sign-up page", merge: true }), { ...at, title: "Fix the sign-up page" }, "another forge's merge: its title, no number");
+    // A squash: the subject is the title, its number left off it.
+    assert.deepEqual(changeOf({ ...at, subject: "Call a Concept a Concept, not a page (#1093)", body: "* a line of the squashed branch", merge: false }), { ...at, title: "Call a Concept a Concept, not a page", number: 1093 });
+    // A commit made straight on a branch: its subject, no number.
+    assert.deepEqual(changeOf({ ...at, subject: "Hotfix the login", body: "It refused every token.", merge: false }), { ...at, title: "Hotfix the login" });
+    assert.deepEqual(changeOf({ ...at, subject: "(#12)", merge: false }), { ...at, title: "(#12)" }, "a number alone stays the title");
+  });
+
+  it("says where each cell stands against the one on its left in its own workspace, asking each repository once", async () => {
+    // A history written as each commit's first parent: main is b0 → M (a
+    // merged pull request) → S (a squashed one). prod's H is a fix made
+    // straight on prod, on b0.
+    const parents: Record<string, string | undefined> = { b0: undefined, M: "b0", S: "M", H: "b0" };
+    const said: Record<string, { subject: string; body?: string; merge?: boolean }> = {
+      M: { subject: "Merge pull request #12 from acme/sign-up", body: "Fix the sign-up page", merge: true },
+      S: { subject: "Show plan limits (#13)" },
+      H: { subject: "Hotfix the login" },
+    };
+    const calls: any[] = [];
+    let refuse = "";
+    const compare = {
+      input: { parse: (v: unknown) => v },
+      async run(cfg: any) {
+        calls.push(cfg);
+        if (refuse) throw new Error(refuse);
+        const ref = (r: string) => (r === "main" ? "S" : r in parents ? r : undefined);
+        const line = (base: string) => {
+          const seen = new Set<string>();
+          for (let x: string | undefined = base; x; x = parents[x]) seen.add(x);
+          return seen;
+        };
+        const ahead = (base: string, head: string) => {
+          const out: string[] = [];
+          for (let x: string | undefined = head; x && !line(base).has(x); x = parents[x]) out.push(x);
+          return out;
+        };
+        return {
+          pairs: cfg.pairs.map(({ base, head }: { base: string; head: string }) => {
+            const b = ref(base);
+            const h = ref(head);
+            if (!b || !h) return { base, head, problem: `${b ? head : base} is not a commit of ${cfg.repo}` };
+            const list = ahead(b, h);
+            return {
+              base,
+              head,
+              ahead: list.slice(0, cfg.limit).map((c) => ({ commit: c, subject: said[c]!.subject, ...(said[c]!.body ? { body: said[c]!.body } : {}), date: "2026-12-06T10:00:00Z", merge: !!said[c]!.merge })),
+              aheadCount: list.length,
+              behindCount: ahead(h, b).length,
+            };
+          }),
+        };
+      },
+    };
+    const APP = "https://example.test/acme/app";
+    const LIB = "https://example.test/acme/lib";
+    const DOCS = "https://example.test/acme/docs";
+    const list = {
+      repositories: [
+        { ref_id: "r1", url: APP, name: "app", branch: "main", ships: "image" as const, image: "ghcr.io/acme/app" },
+        { ref_id: "r2", url: LIB, name: "lib", branch: "main", ships: "branch" as const },
+        { ref_id: "r3", url: DOCS, name: "docs", branch: "main", ships: "branch" as const },
+      ],
+      // Two workspaces share app: one compares prod with staging, the other,
+      // which uses prod alone, with main.
+      workspaces: [
+        { ref_id: "w1", name: "both", repositories: [APP, DOCS, LIB], environments: ["staging", "prod"] },
+        { ref_id: "w2", name: "prodonly", repositories: [APP], environments: ["prod"] },
+      ],
+      environments: [
+        { ref_id: "e1", name: "staging", tag: "latest", branch: "main", order: 0 },
+        { ref_id: "e2", name: "prod", tag: "stable", branch: "stable", order: 1 },
+      ],
+    };
+    const read: ReadCell[] = [
+      { repository: APP, environment: "staging", commit: "M" },
+      { repository: APP, environment: "prod", commit: "H" },
+      { repository: DOCS, environment: "staging", commit: "S" },
+      { repository: DOCS, environment: "prod", commit: "S" },
+      { repository: LIB, environment: "staging", problem: "lib has no branch main" },
+      { repository: LIB, environment: "prod", commit: "b0" },
+    ];
+    const ctx = { registry: { "git/compare": compare } };
+    const none = { count: 0, changes: [] };
+    const change = (c: string, title: string, number?: number) => ({ commit: c, title, ...(number ? { number } : {}), date: "2026-12-06T10:00:00Z" });
+    const out = await compareCells(ctx, list, list.workspaces, read);
+    assert.deepEqual(out.workspaces, [
+      {
+        name: "both",
+        cells: [
+          // Staging waits for what main has; prod for what staging has, and has a fix of its own.
+          { repository: APP, environment: "staging", commit: "M", waiting: { count: 1, changes: [change("S", "Show plan limits", 13)] }, only: none },
+          { repository: APP, environment: "prod", commit: "H", waiting: { count: 1, changes: [change("M", "Fix the sign-up page", 12)] }, only: { count: 1, changes: [change("H", "Hotfix the login")] } },
+          // The same commit is not compared: nothing waits.
+          { repository: DOCS, environment: "staging", commit: "S", waiting: none, only: none },
+          { repository: DOCS, environment: "prod", commit: "S", waiting: none, only: none },
+          // A cell with a problem, and the one whose left it is, say nothing.
+          { repository: LIB, environment: "staging", problem: "lib has no branch main" },
+          { repository: LIB, environment: "prod", commit: "b0" },
+        ],
+      },
+      {
+        name: "prodonly",
+        cells: [{ repository: APP, environment: "prod", commit: "H", waiting: { count: 2, changes: [change("S", "Show plan limits", 13), change("M", "Fix the sign-up page", 12)] }, only: { count: 1, changes: [change("H", "Hotfix the login")] } }],
+      },
+    ]);
+    assert.equal(out.problem, undefined);
+    assert.deepEqual(calls.map((c) => c.repo).sort(), [APP, DOCS], "one call for each repository, lib's none: nothing of it to compare");
+    assert.equal(new Set(calls.find((c) => c.repo === APP).pairs.map((p: any) => `${p.base} ${p.head}`)).size, calls.find((c) => c.repo === APP).pairs.length, "each pair asked once");
+    assert.deepEqual(read[0], { repository: APP, environment: "staging", commit: "M" }, "the cells read are not changed");
+
+    // At most `limit` listed, with how many in all.
+    const one = await compareCells(ctx, list, [list.workspaces[1]!], read, { limit: 1 });
+    assert.deepEqual(one.workspaces[0]!.cells[0]!.waiting, { count: 2, changes: [change("S", "Show plan limits", 13)] });
+
+    // A commit: each of its repository's cells says whether it has it, and
+    // whether main has it (merged).
+    calls.length = 0;
+    const has = await compareCells(ctx, list, list.workspaces, read, { repository: APP, commit: "M" });
+    assert.deepEqual(has.commit, { repository: APP, commit: "M", branch: "main", has: true });
+    assert.deepEqual(has.workspaces.map((w) => w.cells.map((c) => [c.environment, c.has])), [[["staging", true], ["prod", false]], [["prod", false]]]);
+    assert.deepEqual(calls.map((c) => c.repo), [APP], "only the commit's repository is asked");
+    const missing = await compareCells(ctx, list, list.workspaces, read, { repository: APP, commit: "f00d" });
+    assert.deepEqual(missing.commit, { repository: APP, commit: "f00d", branch: "main", problem: `f00d is not a commit of ${APP}` });
+    assert.equal(missing.workspaces[0]!.cells[0]!.problem, undefined, "a commit the remote lacks is said once, not on every cell");
+
+    // A remote that refuses: each of its cells says why, as a branch's read does.
+    refuse = `remote_denied: ${APP}: authentication failed`;
+    const denied = await compareCells({ ...ctx, actor: "ada" }, list, [list.workspaces[1]!], read);
+    assert.match(denied.workspaces[0]!.cells[0]!.problem ?? "", /asks for a sign-in: it is private, or there is no repository there, and ada has no access to it/);
+    assert.equal(denied.workspaces[0]!.cells[0]!.waiting, undefined);
+    refuse = "";
+
+    // A strut with no git/compare: the cells as read, and one sentence why.
+    const older = await compareCells({ registry: {} }, list, list.workspaces, read, { repository: APP, commit: "M" });
+    assert.equal(older.problem, NO_COMPARE);
+    assert.match(NO_COMPARE, /that needs strut's git\/compare step/);
+    assert.deepEqual(older.workspaces[0]!.cells, read.filter((c) => c.repository === APP));
+    assert.deepEqual(older.commit, { repository: APP, commit: "M", branch: "main" });
+  });
+
+  it("lays a workspace out as a table: its environments in order, each cell what it reads and what the one on its left reads", () => {
     const A = "a".repeat(40);
     const B = "b".repeat(40);
     const read: EnvRead = {
       environments: [
-        { name: "prod", tag: "stable", order: 2, workspaces: ["acme"] },
-        { name: "staging", tag: "latest", order: 1, workspaces: ["acme"] },
+        { name: "prod", tag: "stable", branch: "stable", order: 2, workspaces: ["acme"] },
+        { name: "staging", tag: "latest", branch: "main", order: 1, workspaces: ["acme"] },
       ],
-      workspaces: [{ name: "acme", environments: ["staging", "prod"], repositories: [{ url: "u/app", name: "app", ships: "image", image: "ghcr.io/acme/app" }, { url: "u/docs", name: "docs" }] }],
-      cells: [
-        { repository: "u/app", environment: "staging", commit: A },
-        { repository: "u/app", environment: "prod", commit: A },
+      workspaces: [
+        {
+          name: "acme",
+          environments: ["staging", "prod"],
+          repositories: [
+            { url: "u/app", name: "app", branch: "main", ships: "image", image: "ghcr.io/acme/app" },
+            { url: "u/docs", name: "docs", branch: "main" },
+            { url: "u/lib", name: "lib", branch: "trunk", ships: "release" },
+            { url: "u/pkg", name: "pkg", branch: "main", ships: "branch" },
+          ],
+          cells: [
+            { repository: "u/app", environment: "staging", commit: A, version: "v0.5.3", waiting: { count: 0, changes: [] }, only: { count: 0, changes: [] } },
+            { repository: "u/app", environment: "prod", commit: B, version: "v0.5.2", waiting: { count: 5, changes: [] }, only: { count: 0, changes: [] } },
+            { repository: "u/lib", environment: "staging", commit: A, release: "v1.1.0-rc.1", version: "v1.1.0-rc.1", waiting: { count: 2, changes: [] }, only: { count: 0, changes: [] } },
+            { repository: "u/lib", environment: "prod", commit: B, release: "v1.0.0", version: "v1.0.0", waiting: { count: 1, changes: [] }, only: { count: 0, changes: [] } },
+            { repository: "u/pkg", environment: "staging", commit: A, waiting: { count: 0, changes: [] }, only: { count: 0, changes: [] } },
+            { repository: "u/pkg", environment: "prod", commit: A, waiting: { count: 0, changes: [] }, only: { count: 1, changes: [] } },
+          ],
+        },
       ],
     };
     const t = table(read, "acme");
     assert.deepEqual(t.environments.map((e) => e.name), ["staging", "prod"]);
-    assert.deepEqual(t.rows[0]!.cells.map((c) => [c.environment, c.same]), [["staging", false], ["prod", true]]);
-    assert.deepEqual(t.rows[1], { url: "u/docs", name: "docs", cells: [{ environment: "staging", same: false }, { environment: "prod", same: false }] }, "not shipped: no cells");
-    read.cells[1]!.commit = B;
-    assert.equal(table(read, "acme").rows[0]!.cells[1]!.same, false);
+    const [app, docs, lib, pkg] = t.rows;
+    // An image's tag, its version beside it; the first's left is the default branch.
+    assert.deepEqual(app!.cells.map((s) => [s.environment, s.reads, s.left]), [["staging", ":latest", "@main"], ["prod", ":stable", ":latest"]]);
+    assert.deepEqual(docs, { url: "u/docs", name: "docs", cells: [] }, "not shipped: no cells");
+    assert.deepEqual(lib!.cells.map((s) => [s.reads, s.left]), [["v1.1.0-rc.1", "@trunk"], ["v1.0.0", "v1.1.0-rc.1"]], "a release: its tag");
+    assert.deepEqual(pkg!.cells.map((s) => [s.reads, s.left]), [["@main", "@main"], ["@stable", "@main"]], "a branch");
+    // The card's top line: the last environment first.
+    assert.equal(summary(t.environments, t.rows), "6 waiting for prod · 2 for staging");
+    for (const c of read.workspaces[0]!.cells) c.waiting = { count: 0, changes: [] };
+    assert.equal(summary(t.environments, table(read, "acme").rows), "Everything is on prod");
+    delete read.workspaces[0]!.cells[0]!.waiting;
+    assert.equal(summary(t.environments, table(read, "acme").rows), "", "a cell that could not say: not everything is known");
     assert.deepEqual(table(read, "other"), { environments: [], rows: [] });
+  });
+
+  it("says how many a list holds, copies it as notes, and says when each merged", () => {
+    const at = "2026-12-06T10:00:00Z";
+    const prs = { count: 2, changes: [{ commit: "c1", title: "Fix the sign-up page", number: 12, date: at }, { commit: "c2", title: "Show plan limits", number: 13, date: at }] };
+    assert.equal(countOf(prs), "2 pull requests");
+    assert.equal(countOf({ count: 1, changes: prs.changes.slice(0, 1) }), "1 pull request");
+    const mixed = { count: 3, changes: [...prs.changes, { commit: "c3", title: "Hotfix the login", date: at }] };
+    assert.equal(countOf(mixed), "3 changes", "a commit with no pull request: changes");
+    assert.equal(notes(mixed), "- Fix the sign-up page (#12)\n- Show plan limits (#13)\n- Hotfix the login\n");
+    const now = Date.parse(at);
+    assert.equal(ago(at, now + 20_000), "just now");
+    assert.equal(ago(at, now + 4 * 3_600_000), "4 h ago");
+    assert.equal(ago(at, now + 3 * 86_400_000), "3 d ago");
   });
 });
 
@@ -1347,38 +1534,45 @@ describe("stadeum/code on strut", { timeout: 300_000 }, () => {
         { name: "prod", tag: "stable", branch: "stable", order: 1, workspaces: ["envs"] },
         { name: "qa", tag: "nolabel", branch: "nothere", order: 2, workspaces: ["envs"] },
       ]);
+      // Each cell against the one on its left, the first against trunk's
+      // head: two waits for prod; qa runs what prod runs. strut-code's
+      // image says commits its remote lacks: each says so, rather than guess.
+      const none = { count: 0, changes: [] };
+      const waits = { count: 1, changes: [{ commit: two, title: "a release candidate", date: git(work, "log", "-1", "--format=%cI", two) }] };
+      const lacks = (...commits: string[]) => `no branch, tag or commit ${commits.map((c) => `"${c}"`).join(" or ")} in ${CODE}`;
       assert.deepEqual(read.result.workspaces, [
         {
           name: "envs",
           environments: ["staging", "prod", "qa"],
           repositories: [
-            { url: OTHER_SECRET, name: "other", ships: "branch" },
-            { url: SECRET, name: "secret", ships: "release" },
-            { url: CODE, name: "strut-code", ships: "image", image: IMAGE },
+            { url: OTHER_SECRET, name: "other", branch: "trunk", ships: "branch" },
+            { url: SECRET, name: "secret", branch: "trunk", ships: "release" },
+            { url: CODE, name: "strut-code", branch: "main", ships: "image", image: IMAGE },
+          ],
+          cells: [
+            { repository: OTHER_SECRET, environment: "staging", address: `${OTHER_SECRET}@trunk`, commit: two, waiting: none, only: none },
+            { repository: OTHER_SECRET, environment: "prod", address: `${OTHER_SECRET}@stable`, commit: one, waiting: waits, only: none },
+            { repository: OTHER_SECRET, environment: "qa", address: `${OTHER_SECRET}@nothere`, problem: "other has no branch nothere" },
+            { repository: SECRET, environment: "staging", address: SECRET, release: "v1.1.0-rc.1", version: "v1.1.0-rc.1", commit: two, waiting: none, only: none },
+            { repository: SECRET, environment: "prod", address: SECRET, release: "v1.0.0", version: "v1.0.0", commit: one, waiting: waits, only: none },
+            { repository: SECRET, environment: "qa", address: SECRET, release: "v1.0.0", version: "v1.0.0", commit: one, waiting: none, only: none },
+            { repository: CODE, environment: "staging", address: `${IMAGE}:latest`, commit: two, built: "2026-12-06T10:00:00Z", problem: lacks(two) },
+            { repository: CODE, environment: "prod", address: `${IMAGE}:stable`, commit: one, version: "1.2.0", built: "2026-12-01T10:00:00Z", problem: lacks(one, two) },
+            {
+              repository: CODE,
+              environment: "qa",
+              address: `${IMAGE}:nolabel`,
+              built: "2026-11-01T10:00:00Z",
+              problem: `${IMAGE}:nolabel does not say which commit it was built from: its image has no ${REVISION} label`,
+            },
           ],
         },
       ]);
-      assert.deepEqual(read.result.cells, [
-        { repository: OTHER_SECRET, environment: "staging", address: `${OTHER_SECRET}@trunk`, commit: two },
-        { repository: OTHER_SECRET, environment: "prod", address: `${OTHER_SECRET}@stable`, commit: one },
-        { repository: OTHER_SECRET, environment: "qa", address: `${OTHER_SECRET}@nothere`, problem: "other has no branch nothere" },
-        { repository: SECRET, environment: "staging", address: SECRET, release: "v1.1.0-rc.1", version: "v1.1.0-rc.1", commit: two },
-        { repository: SECRET, environment: "prod", address: SECRET, release: "v1.0.0", version: "v1.0.0", commit: one },
-        { repository: SECRET, environment: "qa", address: SECRET, release: "v1.0.0", version: "v1.0.0", commit: one },
-        { repository: CODE, environment: "staging", address: `${IMAGE}:latest`, commit: two, built: "2026-12-06T10:00:00Z" },
-        { repository: CODE, environment: "prod", address: `${IMAGE}:stable`, commit: one, version: "1.2.0", built: "2026-12-01T10:00:00Z" },
-        {
-          repository: CODE,
-          environment: "qa",
-          address: `${IMAGE}:nolabel`,
-          built: "2026-11-01T10:00:00Z",
-          problem: `${IMAGE}:nolabel does not say which commit it was built from: its image has no ${REVISION} label`,
-        },
-      ]);
+      assert.equal(read.result.problem, undefined);
       assert.ok(reg.seen.includes("/token"), "an anonymous pull token, where the registry's 401 said");
       assert.ok(!reg.seen.some((p) => p.includes("0".repeat(64))), "linux/amd64's image of the list, not arm64's");
       // The same as the job agent's tool, with no page: every workspace that uses one.
-      assert.deepEqual((await once("tool-environments", "stadeum/code/environments", {}, "ada")).cells, read.result.cells);
+      assert.deepEqual((await once("tool-environments", "stadeum/code/environments", {}, "ada")).workspaces, read.result.workspaces);
       // The list says how each ships, and which environments a workspace uses.
       const listed = await list();
       assert.deepEqual(listed.workspaces.find((w) => w.name === "envs")?.environments, ["staging", "prod", "qa"]);
@@ -1393,12 +1587,105 @@ describe("stadeum/code on strut", { timeout: 300_000 }, () => {
       assert.deepEqual((await env({ name: "prod", tag: "" })).result, { environment: "prod", created: false, workspaces: ["envs"] });
       const after = (await ada()("stadeum/code/environments", { workspace: "envs" })).result;
       assert.deepEqual(after.environments.map((e: any) => [e.name, e.tag]), [["staging", "latest"], ["prod", undefined]]);
-      assert.equal(after.cells.find((c: any) => c.repository === CODE && c.environment === "prod").problem, "prod says no image tag");
+      assert.equal(after.workspaces[0].cells.find((c: any) => c.repository === CODE && c.environment === "prod").problem, "prod says no image tag");
 
       // Deleting the workspace takes the environments only it used.
       for (const url of [CODE, SECRET, OTHER_SECRET]) assert.deepEqual((await ships({ repository: url, ships: "none" })).result, { url });
       assert.equal((await ada()("stadeum/code/delete", { workspace: "envs" })).result.deleted, "envs");
       assert.deepEqual((await once("environment-nodes", "graph/find", { node_type: "Environment" })).nodes, [], "staging and prod went with it");
+    } finally {
+      await reg.close();
+    }
+  });
+
+  it("says what waits for each environment and what is only on it, through strut's git/compare as the person, and whether a commit is in each", async () => {
+    // trunk: b0, then M (a merged pull request), then S (a squashed one).
+    // other's stable is H: a fix made straight on prod, on b0.
+    const b0 = git(work, "rev-parse", "HEAD");
+    git(work, "checkout", "--quiet", "-b", "sign-up");
+    git(work, "commit", "--quiet", "--allow-empty", "-m", "Work on the sign-up page");
+    git(work, "checkout", "--quiet", "trunk");
+    git(work, "merge", "--quiet", "--no-ff", "--no-commit", "sign-up");
+    git(work, "commit", "--quiet", "-m", "Merge pull request #12 from team/sign-up", "-m", "Fix the sign-up page");
+    const M = git(work, "rev-parse", "HEAD");
+    git(work, "commit", "--quiet", "--allow-empty", "-m", "Show plan limits (#13)");
+    const S = git(work, "rev-parse", "HEAD");
+    git(work, "checkout", "--quiet", "-b", "hotfix", b0);
+    git(work, "commit", "--quiet", "--allow-empty", "-m", "Hotfix the login", "-m", "It refused every token.");
+    const H = git(work, "rev-parse", "HEAD");
+    git(work, "checkout", "--quiet", "trunk");
+    git(work, "push", "--quiet", join(root, "remotes", "team", "secret"), "trunk");
+    git(work, "push", "--quiet", join(root, "remotes", "team", "other"), "trunk", `+${H}:refs/heads/stable`);
+    const at = (c: string) => git(work, "log", "-1", "--format=%cI", c);
+    const change = (c: string, title: string, number?: number) => ({ commit: c, title, ...(number ? { number } : {}), date: at(c) });
+    // secret ships as an image: latest built from M, stable from b0.
+    const REVISION = "org.opencontainers.image.revision";
+    const reg = await serveRegistry({ "team/secret": { latest: { labels: { [REVISION]: M } }, stable: { labels: { [REVISION]: b0 } } } });
+    const IMAGE = `${reg.host}/team/secret`;
+    try {
+      await made(ada(), { name: "waits", repositories: [SECRET, OTHER_SECRET], create: true });
+      assert.equal((await ada()("stadeum/code/ships", { repository: SECRET, ships: "image", image: IMAGE })).error, undefined);
+      assert.equal((await ada()("stadeum/code/ships", { repository: OTHER_SECRET, ships: "branch" })).error, undefined);
+      for (const e of [{ name: "staging", tag: "latest", branch: "trunk" }, { name: "prod", tag: "stable", branch: "stable" }]) {
+        assert.equal((await ada()("stadeum/code/environment", { ...e, workspace: "waits" })).error, undefined);
+      }
+      const asked = priv.seen.length;
+      const read = await ada()("stadeum/code/environments", { workspace: "waits", limit: 200 });
+      assert.equal(read.error, undefined, read.error);
+      const none = { count: 0, changes: [] };
+      assert.deepEqual(read.result.workspaces[0].cells, [
+        // A branch: staging is trunk's head, up to date. prod waits for both
+        // pull requests, by their titles, and has a fix staging lacks.
+        { repository: OTHER_SECRET, environment: "staging", address: `${OTHER_SECRET}@trunk`, commit: S, waiting: none, only: none },
+        {
+          repository: OTHER_SECRET,
+          environment: "prod",
+          address: `${OTHER_SECRET}@stable`,
+          commit: H,
+          waiting: { count: 2, changes: [change(S, "Show plan limits", 13), change(M, "Fix the sign-up page", 12)] },
+          only: { count: 1, changes: [change(H, "Hotfix the login")] },
+        },
+        // An image: staging, the first, waits for what trunk has; prod for what staging has.
+        { repository: SECRET, environment: "staging", address: `${IMAGE}:latest`, commit: M, waiting: { count: 1, changes: [change(S, "Show plan limits", 13)] }, only: none },
+        { repository: SECRET, environment: "prod", address: `${IMAGE}:stable`, commit: b0, waiting: { count: 1, changes: [change(M, "Fix the sign-up page", 12)] }, only: none },
+      ]);
+      assert.equal(read.result.problem, undefined);
+      // Asked as ada: her token, the only one the private host takes.
+      assert.ok(priv.seen.slice(asked).some((r) => r.password === TOKEN), "with ada's token");
+
+      // The job agent's read is the app's.
+      assert.deepEqual(await once("tool-waits", "stadeum/code/environments", { workspace: "waits", limit: 200 }, "ada"), read.result);
+      // A job's list is capped, with how many in all.
+      const capped = await once("tool-waits-capped", "stadeum/code/environments", { workspace: "waits", limit: 1 }, "ada");
+      assert.deepEqual(capped.workspaces[0].cells[1].waiting, { count: 2, changes: [change(S, "Show plan limits", 13)] });
+
+      // "Is #12 on prod?": its merge commit is on staging, not yet on prod, and merged.
+      const has = await once("tool-has", "stadeum/code/environments", { repository: SECRET, commit: M }, "ada");
+      assert.deepEqual(has.commit, { repository: SECRET, commit: M, branch: "trunk", has: true });
+      assert.deepEqual(has.workspaces.map((w: any) => [w.name, w.cells.map((c: any) => [c.repository, c.environment, c.has])]), [["waits", [[SECRET, "staging", true], [SECRET, "prod", false]]]]);
+      const gone = await once("tool-has-none", "stadeum/code/environments", { repository: SECRET, commit: "f".repeat(40) }, "ada");
+      assert.deepEqual(gone.commit, { repository: SECRET, commit: "f".repeat(40), branch: "trunk", problem: `no branch, tag or commit "${"f".repeat(40)}" in ${SECRET}` }, "not on the remote: not merged");
+      const loose = await run("tool-has-loose", "stadeum/code/environments", { commit: M }, "ada");
+      assert.match(JSON.stringify(loose.error), /say which repository the commit is in/);
+
+      // A strut with no git/compare: each cell as it reads, and one sentence why no more.
+      const registry = strut.getRegistry();
+      const compare = registry["git/compare"];
+      delete registry["git/compare"];
+      try {
+        const older = await ada()("stadeum/code/environments", { workspace: "waits" });
+        assert.equal(older.error, undefined, older.error);
+        assert.match(older.result.problem, /this strut can't say what waits for an environment: that needs strut's git\/compare step/);
+        assert.deepEqual(
+          older.result.workspaces[0].cells.map((c: any) => [c.environment, c.commit, c.waiting, c.only]),
+          [["staging", S, undefined, undefined], ["prod", H, undefined, undefined], ["staging", M, undefined, undefined], ["prod", b0, undefined, undefined]],
+        );
+      } finally {
+        registry["git/compare"] = compare;
+      }
+
+      for (const url of [SECRET, OTHER_SECRET]) await ada()("stadeum/code/ships", { repository: url, ships: "none" });
+      assert.equal((await ada()("stadeum/code/delete", { workspace: "waits" })).result.deleted, "waits");
     } finally {
       await reg.close();
     }

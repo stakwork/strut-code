@@ -1,6 +1,7 @@
 // A workspace's environments as a table, its pure parts: its repositories
 // down, its environments across, each cell as `stadeum/code/environments`
-// read it. Tested by package.test.ts.
+// read it and where it stands against the cell on its left. Tested by
+// package.test.ts.
 
 /** One of the box's environments. */
 export interface BoxEnv {
@@ -12,6 +13,20 @@ export interface BoxEnv {
   workspaces: string[];
 }
 
+/** One change waiting for a cell, or only on it. */
+export interface Change {
+  commit: string;
+  title: string;
+  number?: number;
+  date: string;
+}
+
+/** What one cell has that another lacks: how many in all, and the newest. */
+export interface Between {
+  count: number;
+  changes: Change[];
+}
+
 /** One repository in one environment, as it was read. */
 export interface Cell {
   repository: string;
@@ -21,6 +36,8 @@ export interface Cell {
   version?: string;
   release?: string;
   built?: string;
+  waiting?: Between;
+  only?: Between;
   problem?: string;
 }
 
@@ -29,8 +46,19 @@ export type Ships = "image" | "branch" | "release";
 /** What `stadeum/code/environments { workspace }` answers. */
 export interface EnvRead {
   environments: BoxEnv[];
-  workspaces: Array<{ name: string; environments: string[]; repositories: Array<{ url: string; name: string; ships?: Ships; image?: string }> }>;
-  cells: Cell[];
+  workspaces: Array<{ name: string; environments: string[]; repositories: Array<{ url: string; name: string; branch?: string; ships?: Ships; image?: string }>; cells: Cell[] }>;
+  /** Why no cell says what waits for it. */
+  problem?: string;
+}
+
+/** One repository in one environment, as its column shows it. */
+export interface Slot {
+  environment: string;
+  cell?: Cell;
+  /** What it reads: `:stable`, `@main`, a release's tag. */
+  reads: string;
+  /** What the cell on its left reads: for the first, the default branch, `@main`. */
+  left?: string;
 }
 
 export interface Row {
@@ -39,9 +67,21 @@ export interface Row {
   ships?: Ships;
   image?: string;
   /** One for each environment, in its column: none for a repository that
-   *  ships no way. `same` when it runs what the cell to its left runs. */
-  cells: Array<{ environment: string; cell?: Cell; same: boolean }>;
+   *  ships no way. */
+  cells: Slot[];
 }
+
+/** What a cell reads, as its first line names it: an image's tag
+ *  (`:latest`), a branch (`@main`), or the release's tag. */
+export function readsOf(ships: Ships | undefined, env: Pick<BoxEnv, "tag" | "branch">, cell?: Cell): string {
+  if (ships === "image") return env.tag ? `:${env.tag}` : "";
+  if (ships === "branch") return env.branch ? `@${env.branch}` : "";
+  if (ships === "release") return cell?.release ?? "";
+  return "";
+}
+
+/** Its version beside it, when it has one a release's tag does not say already. */
+export const versionOf = (ships: Ships | undefined, cell?: Cell): string => (ships === "image" ? (cell?.version ?? "") : "");
 
 /** One workspace's table: its environments in their order, and a row for
  *  each repository. */
@@ -49,22 +89,55 @@ export function table(read: EnvRead | undefined, workspace: string): { environme
   const w = read?.workspaces.find((x) => x.name === workspace);
   if (!read || !w) return { environments: [], rows: [] };
   const envs = w.environments.map((n) => read.environments.find((e) => e.name === n)).filter((e): e is BoxEnv => !!e);
-  const at = new Map(read.cells.map((c) => [`${c.repository} ${c.environment}`, c]));
+  const at = new Map(w.cells.map((c) => [`${c.repository} ${c.environment}`, c]));
   const rows = w.repositories.map((r): Row => {
-    let left: Cell | undefined;
-    const cells = envs.map((e) => {
-      const cell = r.ships ? at.get(`${r.url} ${e.name}`) : undefined;
-      const same = !!cell?.commit && !!left?.commit && cell.commit === left.commit;
-      left = cell;
-      return { environment: e.name, ...(cell ? { cell } : {}), same };
-    });
+    let left = r.branch ? `@${r.branch}` : undefined;
+    const cells = r.ships
+      ? envs.map((e): Slot => {
+          const cell = at.get(`${r.url} ${e.name}`);
+          const reads = readsOf(r.ships, e, cell);
+          const slot: Slot = { environment: e.name, ...(cell ? { cell } : {}), reads, ...(left ? { left } : {}) };
+          left = reads || undefined;
+          return slot;
+        })
+      : [];
     return { url: r.url, name: r.name, ...(r.ships ? { ships: r.ships } : {}), ...(r.image ? { image: r.image } : {}), cells };
   });
   return { environments: envs, rows };
 }
 
-/** What a cell shows: its version, else its short commit. */
-export const shortOf = (c: Cell): string => c.version ?? c.commit?.slice(0, 7) ?? "";
+/** The card's top line: what waits for each environment, the last first
+ *  ("9 waiting for prod · 2 for staging"), or "Everything is on prod" once
+ *  every cell said where it stands and nothing waits. */
+export function summary(environments: readonly BoxEnv[], rows: readonly Row[]): string {
+  const last = environments[environments.length - 1];
+  if (!last) return "";
+  const waits = new Map<string, number>();
+  let known = true;
+  for (const r of rows) {
+    for (const s of r.cells) {
+      if (!s.cell?.waiting) known = false;
+      else if (s.cell.waiting.count) waits.set(s.environment, (waits.get(s.environment) ?? 0) + s.cell.waiting.count);
+    }
+  }
+  const parts = [...environments]
+    .reverse()
+    .filter((e) => waits.get(e.name))
+    .map((e, i) => `${waits.get(e.name)} ${i ? "for" : "waiting for"} ${e.name}`);
+  if (parts.length) return parts.join(" · ");
+  return known && rows.some((r) => r.cells.length) ? `Everything is on ${last.name}` : "";
+}
+
+/** How many a list holds, in words: pull requests when every one listed
+ *  is one, else changes. */
+export function countOf(b: Between): string {
+  const word = b.changes.length && b.changes.every((c) => c.number !== undefined) ? "pull request" : "change";
+  return `${b.count} ${word}${b.count === 1 ? "" : "s"}`;
+}
+
+/** A list as notes to paste: one line each, the number after the title as
+ *  GitHub writes it. */
+export const notes = (b: Between): string => b.changes.map((c) => `- ${c.title}${c.number !== undefined ? ` (#${c.number})` : ""}`).join("\n") + "\n";
 
 /** A commit's page on its forge: GitHub, GitLab and Forgejo all answer
  *  `<repository>/commit/<sha>`. */
@@ -79,8 +152,14 @@ export function since(iso: string | undefined, now: number): string {
   return h < 48 ? `${h} h` : `${Math.round(h / 24)} d`;
 }
 
+/** "4 h ago", or "just now". */
+export function ago(iso: string | undefined, now: number): string {
+  const s = since(iso, now);
+  return !s ? "" : s === "0 min" ? "just now" : `${s} ago`;
+}
+
 /** How a repository ships, as its row says it. */
 export const shipsLabel = (s?: Ships) => (s === "image" ? "Image" : s === "branch" ? "Branches" : s === "release" ? "Releases" : "Not shipped");
 
-/** An environment's settings, short, under its name: `:stable · @stable`. */
+/** An environment's settings, short: `:stable · @stable`. */
 export const envDetail = (e: Pick<BoxEnv, "tag" | "branch" | "prerelease">) => [e.tag ? `:${e.tag}` : "", e.branch ? `@${e.branch}` : "", e.prerelease ? "pre-releases" : ""].filter(Boolean).join(" · ");

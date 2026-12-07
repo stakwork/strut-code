@@ -287,6 +287,13 @@ export interface Cell extends Read {
   address?: string;
   /** The release's tag, for a repository that ships by releases. */
   release?: string;
+  /** What the cell on its left has that it lacks (the first: the head of
+   *  the repository's default branch). */
+  waiting?: Between;
+  /** What it has that the cell on its left lacks: a fix made straight on it. */
+  only?: Between;
+  /** It has the commit asked about. */
+  has?: boolean;
 }
 
 /** Run `jobs` four at a time. */
@@ -307,12 +314,13 @@ async function fours<T>(jobs: Array<() => Promise<T>>): Promise<T[]> {
  * each is read once; a registry tag once, and a repository's refs in one
  * request for all of its environments.
  */
-export async function readCells(ctx: Ctx, list: List, spaces: readonly Space[]): Promise<Cell[]> {
+export async function readCells(ctx: Ctx, list: List, spaces: readonly Space[], only?: string): Promise<Cell[]> {
   const repoOf = new Map(list.repositories.map((r) => [r.url, r]));
   const envOf = new Map(list.environments.map((e) => [e.name, e]));
   const pairs = new Map<string, { repo: Repo; env: Env }>();
   for (const w of spaces) {
     for (const url of w.repositories) {
+      if (only !== undefined && url !== only) continue;
       const repo = repoOf.get(url);
       if (!repo?.ships) continue;
       for (const name of w.environments) {
@@ -373,6 +381,214 @@ export async function readCells(ctx: Ctx, list: List, spaces: readonly Space[]):
     cells.push(cell);
   }
   return cells.sort((a, b) => a.repository.localeCompare(b.repository) || (envOf.get(a.environment)?.order ?? 0) - (envOf.get(b.environment)?.order ?? 0) || a.environment.localeCompare(b.environment));
+}
+
+// ── what waits for a cell ─────────────────────────────────────────────────
+
+const COMPARE = "git/compare";
+/** Said once, beside cells read as before, by a strut with no `git/compare`. */
+export const NO_COMPARE = `this strut can't say what waits for an environment: that needs strut's ${COMPARE} step (stakwork/strut#1098)`;
+/** The most pairs `git/compare` answers in one call. */
+const PAIRS = 20;
+/** The most changes a cell lists unless asked for more, and the most it may be. */
+export const LISTED = 20;
+export const MOST_LISTED = 200;
+
+/** A commit as `git/compare` lists it: first parent only, so a merged pull
+ *  request is one. `body` is the first line of its message's body. */
+export interface Listed {
+  commit: string;
+  subject: string;
+  body?: string;
+  date: string;
+  merge: boolean;
+}
+
+/** One pair as `git/compare` answers it. */
+export interface Compared {
+  base: string;
+  head: string;
+  ahead?: Listed[];
+  aheadCount?: number;
+  behindCount?: number;
+  problem?: string;
+}
+
+/** One change as a cell lists it: its pull request's title, the number the
+ *  text gives, and when it was committed (for a merge: when it merged). */
+export interface Change {
+  commit: string;
+  title: string;
+  number?: number;
+  date: string;
+}
+
+/** What one cell has that another lacks: how many in all, and the newest. */
+export interface Between {
+  count: number;
+  changes: Change[];
+}
+
+const MERGED_PR = /^Merge pull request #(\d+)\b/;
+const SQUASHED_PR = /\s*\(#(\d+)\)\s*$/;
+
+/**
+ * A commit as one line of what is waiting: its pull request's title, as a
+ * forge's "Generate release notes" lists it, read from git alone. A merge's
+ * title is the first line of its body when it has one (GitHub writes the
+ * pull request's title under "Merge pull request #1092 from …"), otherwise
+ * the subject, which is a squash merge's title, ending "(#1092)". The number
+ * is the one the text gives, left off the title.
+ */
+export function changeOf(c: Listed): Change {
+  const subject = c.subject.trim();
+  const body = c.body?.trim();
+  const merged = MERGED_PR.exec(subject);
+  let title = (c.merge || merged) && body ? body : subject;
+  let number = merged ? Number(merged[1]) : undefined;
+  const squashed = SQUASHED_PR.exec(title);
+  if (squashed && (number === undefined || number === Number(squashed[1])) && squashed.index > 0) {
+    number = Number(squashed[1]);
+    title = title.slice(0, squashed.index);
+  }
+  return { commit: c.commit, title, ...(number ? { number } : {}), date: c.date };
+}
+
+/** What `git/compare` listed, as a cell keeps it: at most `limit`. */
+export const between = (c: Compared, limit: number): Between => ({ count: c.aheadCount ?? c.ahead?.length ?? 0, changes: (c.ahead ?? []).slice(0, limit).map(changeOf) });
+
+/** What a cell is compared with: the cell on its left in its workspace, or,
+ *  for the first, the head of the repository's default branch, by name so
+ *  `git/compare` reads it live. None when that is not known. */
+type Left = { ref: string } | undefined;
+
+const pairKey = (base: string, head: string) => `${base} ${head}`;
+
+/** What is asked of `git/compare` for one repository, and what each cell
+ *  of each workspace takes from the answers. */
+interface Plan {
+  pairs: Map<string, { base: string; head: string }>;
+  takes: Array<{ cell: Cell; waiting?: string; only?: string; same?: true; has?: string }>;
+}
+
+/**
+ * Each workspace's cells, each with where it stands against the cell on its
+ * left in that workspace, the first against the head of the repository's
+ * default branch: what is `waiting` for it and what is `only` on it. Two
+ * cells with the same commit are not compared. A cell with a problem, or
+ * whose left has one, says nothing. With a `commit` (in `repository`), each
+ * of that repository's cells also says whether it `has` it, and `commit`
+ * says whether the head of its default branch has it.
+ *
+ * Where a cell stands depends on its workspace: one that uses staging and
+ * prod compares prod with staging, one that uses prod alone with the
+ * default branch. So each workspace gets its own cells. A cell is read once
+ * (`readCells`), and each pair is asked once: a repository's in one call
+ * (twenty a call), four repositories at a time.
+ */
+export async function compareCells(
+  ctx: Ctx,
+  list: List,
+  spaces: readonly Space[],
+  read: readonly Cell[],
+  ask: { repository?: string; commit?: string; limit?: number } = {},
+): Promise<{ workspaces: Array<{ name: string; cells: Cell[] }>; problem?: string; commit?: { repository: string; commit: string; branch?: string; has?: boolean; problem?: string } }> {
+  const limit = ask.limit ?? LISTED;
+  const repoOf = new Map(list.repositories.map((r) => [r.url, r]));
+  const at = new Map(read.map((c) => [`${c.repository} ${c.environment}`, c]));
+  const plans = new Map<string, Plan>();
+  const planOf = (url: string) => plans.get(url) ?? plans.set(url, { pairs: new Map(), takes: [] }).get(url)!;
+  const want = (plan: Plan, base: string, head: string) => {
+    const key = pairKey(base, head);
+    plan.pairs.set(key, { base, head });
+    return key;
+  };
+
+  const workspaces = spaces.map((w) => {
+    const cells: Cell[] = [];
+    for (const url of w.repositories) {
+      if (ask.repository !== undefined && url !== ask.repository) continue;
+      const repo = repoOf.get(url);
+      if (!repo?.ships) continue;
+      let left: Left = repo.branch ? { ref: repo.branch } : undefined;
+      for (const name of w.environments) {
+        const found = at.get(`${url} ${name}`);
+        if (!found) continue;
+        const cell: Cell = { ...found };
+        cells.push(cell);
+        const plan = planOf(url);
+        const take: Plan["takes"][number] = { cell };
+        if (cell.commit && left) {
+          if (left.ref === cell.commit) take.same = true;
+          else {
+            take.waiting = want(plan, cell.commit, left.ref);
+            take.only = want(plan, left.ref, cell.commit);
+          }
+        }
+        if (ask.commit && ask.repository === url && cell.commit) take.has = want(plan, cell.commit, ask.commit);
+        plan.takes.push(take);
+        left = cell.commit && !cell.problem ? { ref: cell.commit } : undefined;
+      }
+    }
+    return { name: w.name, cells };
+  });
+
+  // Whether the head of the default branch has the commit: merged, for a
+  // pull request's merge commit.
+  const asked = ask.commit && ask.repository ? repoOf.get(ask.repository) : undefined;
+  const branchKey = ask.commit && asked?.branch ? want(planOf(asked.url), asked.branch, ask.commit) : undefined;
+  const commit = ask.commit && ask.repository ? { repository: ask.repository, commit: ask.commit, ...(asked?.branch ? { branch: asked.branch } : {}) } : undefined;
+
+  const def = ctx.registry?.[COMPARE];
+  if (!def) return { workspaces, problem: NO_COMPARE, ...(commit ? { commit } : {}) };
+
+  let named: Promise<Asker> | undefined;
+  const as = () => (named ??= asker(ctx));
+  const urls = [...plans.keys()].filter((u) => plans.get(u)!.pairs.size);
+  const answers = await fours(
+    urls.map((url) => async () => {
+      const got = new Map<string, Compared>();
+      try {
+        const pairs = [...plans.get(url)!.pairs.values()];
+        for (let i = 0; i < pairs.length; i += PAIRS) {
+          const out = (await def.run(def.input.parse({ repo: url, pairs: pairs.slice(i, i + PAIRS), limit, timeoutMs: 90_000 }), ctx)) as { pairs: Compared[] };
+          for (const p of out.pairs) got.set(pairKey(p.base, p.head), p);
+        }
+        return got;
+      } catch (e) {
+        return new Error(remoteProblem(url, e instanceof Error ? e.message : String(e), await as()));
+      }
+    }),
+  );
+  const answerOf = new Map(urls.map((u, i) => [u, answers[i]!]));
+
+  for (const [url, plan] of plans) {
+    const got = answerOf.get(url);
+    const pair = (key: string): Compared | { problem: string } => (got instanceof Error ? { problem: got.message } : (got?.get(key) ?? { problem: "git/compare gave no answer for it" }));
+    for (const { cell, waiting, only, same, has } of plan.takes) {
+      if (same) Object.assign(cell, { waiting: { count: 0, changes: [] }, only: { count: 0, changes: [] } });
+      else if (waiting && only) {
+        const w = pair(waiting);
+        const o = pair(only);
+        const problem = w.problem ?? o.problem;
+        if (problem) cell.problem ??= problem;
+        else Object.assign(cell, { waiting: between(w as Compared, limit), only: between(o as Compared, limit) });
+      }
+      // A commit the remote lacks is said once, as `commit.problem`; a cell
+      // the remote lacks said so with its own comparison.
+      if (has) {
+        const h = pair(has);
+        if (!h.problem) cell.has = (h as Compared).aheadCount === 0;
+      }
+    }
+  }
+  if (commit && branchKey) {
+    const got = answerOf.get(commit.repository);
+    const b = got instanceof Error ? { problem: got.message } : got?.get(branchKey);
+    if (b && !b.problem) Object.assign(commit, { has: (b as Compared).aheadCount === 0 });
+    else if (b?.problem) Object.assign(commit, { problem: b.problem });
+  }
+  return { workspaces, ...(commit ? { commit } : {}) };
 }
 
 /** The box's environments as a reader is given them, each with the

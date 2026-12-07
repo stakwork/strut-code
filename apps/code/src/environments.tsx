@@ -1,11 +1,12 @@
 // A workspace's environments, on its card: its repositories down, its
-// environments across, each cell what that environment runs, read live
-// (`stadeum/code/environments`). Changed with `stadeum/code/environment`
-// and `stadeum/code/ships`, as the viewer, when they may change workspaces.
-import { useState, type FormEvent } from "react";
+// environments across, each cell what that environment reads and what waits
+// for it, read live (`stadeum/code/environments`). Pressing a count lists
+// what waits. Changed with `stadeum/code/environment` and
+// `stadeum/code/ships`, as the viewer, behind Edit environments.
+import { Fragment, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useHost, useStrutClient } from "@strut/kit";
-import { MoreHorizontal, Plus } from "lucide-react";
+import { ChevronDown, MoreHorizontal, Plus, X } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,141 +25,233 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { commitLink, envDetail, shipsLabel, shortOf, since, table, type BoxEnv, type EnvRead, type Row, type Ships } from "./cells";
+import { ago, commitLink, countOf, envDetail, notes, shipsLabel, summary, table, versionOf, type Between, type BoxEnv, type EnvRead, type Row, type Ships, type Slot } from "./cells";
 
 const ENVIRONMENTS = "stadeum/code/environments";
 const ENVIRONMENT = "stadeum/code/environment";
 const SHIPS = "stadeum/code/ships";
+/** The most changes a list shows: the step's own most. */
+const LISTED = 200;
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/^(step_run: |Error: )+/, "");
 
-type Open = { kind: "add" } | { kind: "edit"; env: BoxEnv } | { kind: "take"; env: BoxEnv } | { kind: "ships"; row: Row };
-
-export function Environments(props: { workspace: string; uses: boolean; may: boolean; busy: boolean; now: number; act: (change: () => Promise<unknown>) => Promise<boolean> }) {
-  const { workspace, uses, may, busy, now, act } = props;
+/** A workspace's environments, read live while it uses one (or Add
+ *  environment is open): one read, shared by its card's top line and table. */
+function useEnvironments(workspace: string, enabled: boolean, uses: boolean) {
   const client = useStrutClient();
-  const host = useHost();
-  const [open, setOpen] = useState<Open>();
-  // Read while the workspace uses an environment, or Add environment is open.
-  const read = useQuery({
+  return useQuery({
     queryKey: ["code", "environments", workspace],
-    queryFn: () => client.run<EnvRead>(ENVIRONMENTS, { workspace }),
-    enabled: uses || open?.kind === "add",
+    queryFn: () => client.run<EnvRead>(ENVIRONMENTS, { workspace, limit: LISTED }),
+    enabled,
     staleTime: 30_000,
     refetchInterval: uses ? 60_000 : false,
   });
+}
+
+/** Text onto the clipboard. A framed page may be denied the clipboard API
+ *  (its frame's `allow` decides), so a selected textarea and `copy` is the
+ *  fallback, which a click allows. */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.className = "fixed opacity-0";
+    document.body.appendChild(area);
+    area.select();
+    try {
+      return document.execCommand("copy");
+    } catch {
+      return false;
+    } finally {
+      area.remove();
+    }
+  }
+}
+
+/** The card's top line, beside the workspace's name: what waits for each
+ *  environment, and Edit environments for a viewer who may change them. */
+export function Waiting(props: { workspace: string; may: boolean; busy: boolean; editing: boolean; onEdit: () => void }) {
+  const { workspace, may, busy, editing, onEdit } = props;
+  const read = useEnvironments(workspace, true, true);
   const { environments, rows } = table(read.data, workspace);
+  const said = summary(environments, rows);
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+      {said && <span className="text-sm font-medium">{said}</span>}
+      {may && (
+        <Button variant="link" size="sm" className="h-auto p-0 text-foreground underline" disabled={busy} onClick={onEdit}>
+          {editing ? "Done" : "Edit environments"}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** A repository as the workspace's card knows it. */
+export interface Repository {
+  url: string;
+  name: string;
+  branch?: string;
+  checked?: string;
+  problem?: string;
+}
+
+type Open = { kind: "add" } | { kind: "edit"; env: BoxEnv } | { kind: "take"; env: BoxEnv } | { kind: "ships"; row: Row };
+type Listed = { url: string; environment: string; only: boolean };
+
+export function Environments(props: {
+  workspace: string;
+  /** The environments it uses, by name, in their order: none shows Add environment alone. */
+  uses: string[];
+  repositories: Repository[];
+  may: boolean;
+  busy: boolean;
+  now: number;
+  editing: boolean;
+  act: (change: () => Promise<unknown>) => Promise<boolean>;
+  /** Take a repository out of the workspace. */
+  takeOut?: (url: string) => void;
+}) {
+  const { workspace, uses, repositories, may, busy, now, editing, act, takeOut } = props;
+  const client = useStrutClient();
+  const host = useHost();
+  const [open, setOpen] = useState<Open>();
+  const [listed, setListed] = useState<Listed>();
+  const read = useEnvironments(workspace, uses.length > 0 || open?.kind === "add", uses.length > 0);
   const close = () => setOpen(undefined);
   const done = async (change: () => Promise<unknown>) => {
     if (await act(change)) close();
   };
+  const addDialog = open?.kind === "add" && <EnvironmentDialog workspace={workspace} box={read.data?.environments ?? []} busy={busy} onClose={close} onSave={(config) => done(() => client.run(ENVIRONMENT, { ...config, workspace }))} />;
 
-  if (!uses) {
+  if (!uses.length) {
     return may ? (
       <div className="pt-2">
         <Button variant="link" size="sm" className="h-auto gap-1 p-0 text-muted-foreground" disabled={busy} onClick={() => setOpen({ kind: "add" })}>
           <Plus className="size-3.5" />
           Add environment
         </Button>
-        {open?.kind === "add" && <EnvironmentDialog workspace={workspace} box={read.data?.environments ?? []} busy={busy} onClose={close} onSave={(config) => done(() => client.run(ENVIRONMENT, { ...config, workspace }))} />}
+        {addDialog}
       </div>
     ) : null;
   }
 
+  // Until the first read, the workspace's repositories with nothing read yet.
+  const t = table(read.data, workspace);
+  const environments: Array<Pick<BoxEnv, "name"> & Partial<BoxEnv>> = read.data ? t.environments : uses.map((name) => ({ name }));
+  const rows: Row[] = read.data ? t.rows : repositories.map((r) => ({ url: r.url, name: r.name, cells: uses.map((environment) => ({ environment, reads: "" })) }));
+  const byUrl = new Map(repositories.map((r) => [r.url, r]));
+  const columns = environments.length + 1 + (editing && takeOut ? 1 : 0);
+  const toggle = (l: Listed) => setListed((was) => (was && was.url === l.url && was.environment === l.environment && was.only === l.only ? undefined : l));
+
   return (
-    <div className="flex flex-col gap-1 pt-3">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-medium">Environments</span>
-        {may && (
-          <Button variant="link" size="sm" className="h-auto gap-1 p-0" disabled={busy} onClick={() => setOpen({ kind: "add" })}>
-            <Plus className="size-3.5" />
-            Add environment
-          </Button>
-        )}
-      </div>
+    <div className="flex flex-col gap-1">
       {read.error && <p className="text-xs text-destructive">{message(read.error)}</p>}
-      {read.isLoading && <p className="text-xs text-muted-foreground">Reading what each runs…</p>}
-      {read.data && (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead />
-              {environments.map((e) => (
-                <TableHead key={e.name}>
-                  <div className="flex items-center gap-1">
-                    <span className="flex flex-col leading-tight">
-                      <span>{e.name}</span>
-                      <span className="font-mono text-xs font-normal text-muted-foreground">{envDetail(e)}</span>
-                    </span>
-                    {may && (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon" className="size-6" aria-label={`Change ${e.name}`} disabled={busy}>
-                            <MoreHorizontal className="size-3.5" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="start">
-                          <DropdownMenuItem onSelect={() => setOpen({ kind: "edit", env: e })}>Edit…</DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => setOpen({ kind: "take", env: e })}>Take out of {workspace}…</DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    )}
-                  </div>
-                </TableHead>
-              ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((r) => (
-              <TableRow key={r.url}>
-                <TableCell>
-                  <span className="flex flex-col leading-tight">
-                    <span className="font-medium">{r.name}</span>
-                    {may ? (
-                      <button type="button" className="w-fit text-left text-xs text-muted-foreground hover:underline" disabled={busy} title={r.image} onClick={() => setOpen({ kind: "ships", row: r })}>
-                        {shipsLabel(r.ships)}
-                      </button>
-                    ) : (
-                      <span className="text-xs text-muted-foreground" title={r.image}>
-                        {shipsLabel(r.ships)}
-                      </span>
-                    )}
-                  </span>
-                </TableCell>
-                {r.cells.map(({ environment, cell, same }) => (
-                  <TableCell key={environment} className="align-top">
-                    {!r.ships ? null : !cell ? (
-                      <span className="text-xs text-muted-foreground">…</span>
-                    ) : cell.problem && !cell.commit ? (
-                      <span className="line-clamp-2 max-w-48 text-xs whitespace-normal text-destructive" title={cell.problem}>
-                        {cell.problem}
-                      </span>
-                    ) : same ? (
-                      <span className="text-xs text-muted-foreground" title={cell.commit}>
-                        same
-                      </span>
-                    ) : (
-                      <span className="flex flex-col leading-tight">
-                        <button type="button" className="w-fit font-mono text-xs hover:underline" title={`${cell.address ?? ""}\n${cell.commit ?? ""}`.trim()} onClick={() => cell.commit && void host.openLink(commitLink(r.url, cell.commit))}>
-                          {shortOf(cell)}
-                        </button>
-                        {cell.built && <span className="text-xs text-muted-foreground">{since(cell.built, now)}</span>}
-                        {cell.problem && (
-                          <span className="text-xs text-destructive" title={cell.problem}>
-                            no commit
-                          </span>
-                        )}
-                      </span>
-                    )}
-                  </TableCell>
-                ))}
-              </TableRow>
+      <Table>
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            <TableHead className="w-44 text-xs font-normal text-muted-foreground">Repository</TableHead>
+            {environments.map((e) => (
+              <TableHead key={e.name} className="w-64 text-xs font-normal text-muted-foreground">
+                <div className="flex items-center gap-1">
+                  {e.name}
+                  {editing && may && "workspaces" in e && e.workspaces && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon" className="size-6" aria-label={`Change ${e.name}`} disabled={busy}>
+                          <MoreHorizontal className="size-3.5" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="start">
+                        <DropdownMenuItem onSelect={() => setOpen({ kind: "edit", env: e as BoxEnv })}>Edit…</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => setOpen({ kind: "take", env: e as BoxEnv })}>Take out of {workspace}…</DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
+                </div>
+              </TableHead>
             ))}
-          </TableBody>
-        </Table>
+            {editing && takeOut && <TableHead />}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((r) => {
+            const info = byUrl.get(r.url);
+            const shown = listed?.url === r.url ? r.cells.find((s) => s.environment === listed.environment) : undefined;
+            const list = shown && (listed!.only ? shown.cell?.only : shown.cell?.waiting);
+            return (
+              <Fragment key={r.url}>
+                <TableRow className="hover:bg-transparent has-aria-expanded:bg-transparent">
+                  <TableCell className="py-3 align-top">
+                    <span className="flex flex-col items-start gap-0.5">
+                      <span className="font-mono font-semibold" title={[r.url, info?.branch ? `default branch ${info.branch}` : ""].filter(Boolean).join("\n")}>
+                        {r.name}
+                      </span>
+                      {info?.problem && (
+                        <span className="line-clamp-2 max-w-44 text-xs whitespace-normal text-destructive" title={info.problem}>
+                          {info.problem}
+                        </span>
+                      )}
+                      {editing && may && (
+                        <button type="button" className="text-xs text-muted-foreground hover:underline" disabled={busy} title={r.image} onClick={() => setOpen({ kind: "ships", row: r })}>
+                          {r.ships ? `Ships as ${shipsLabel(r.ships).toLowerCase()}` : "Not shipped"}
+                        </button>
+                      )}
+                    </span>
+                  </TableCell>
+                  {r.ships || !read.data ? (
+                    r.cells.map((s) => (
+                      <TableCell key={s.environment} className="py-3 align-top">
+                        <Place slot={s} row={r} now={now} listed={listed?.url === r.url && listed.environment === s.environment ? listed : undefined} onList={(only) => toggle({ url: r.url, environment: s.environment, only })} />
+                      </TableCell>
+                    ))
+                  ) : (
+                    <TableCell colSpan={environments.length} className="py-3 align-top text-muted-foreground">
+                      Not shipped
+                    </TableCell>
+                  )}
+                  {editing && takeOut && (
+                    <TableCell className="py-2 text-right align-top">
+                      {repositories.length > 1 && (
+                        <Button variant="ghost" size="icon" aria-label={`Take ${r.name} out of ${workspace}`} title={`Take it out of ${workspace}`} disabled={busy} onClick={() => takeOut(r.url)}>
+                          <X className="size-4" />
+                        </Button>
+                      )}
+                    </TableCell>
+                  )}
+                </TableRow>
+                {shown && list && (
+                  <TableRow className="hover:bg-transparent">
+                    <TableCell colSpan={columns} className="px-0 pt-0 pb-3 whitespace-normal">
+                      <List
+                        title={listed!.only ? `Only on ${shown.environment}` : `Waiting for ${shown.environment}`}
+                        move={!listed!.only && shown.left && shown.reads ? `${shown.left} → ${shown.reads}` : undefined}
+                        list={list}
+                        now={now}
+                        open={(commit) => void host.openLink(commitLink(r.url, commit))}
+                        onClose={() => setListed(undefined)}
+                      />
+                    </TableCell>
+                  </TableRow>
+                )}
+              </Fragment>
+            );
+          })}
+        </TableBody>
+      </Table>
+      {read.data?.problem && <p className="text-xs text-muted-foreground">{read.data.problem}</p>}
+      {editing && may && (
+        <Button variant="link" size="sm" className="h-auto w-fit gap-1 p-0" disabled={busy} onClick={() => setOpen({ kind: "add" })}>
+          <Plus className="size-3.5" />
+          Add environment
+        </Button>
       )}
 
-      {open?.kind === "add" && <EnvironmentDialog workspace={workspace} box={read.data?.environments ?? []} busy={busy} onClose={close} onSave={(config) => done(() => client.run(ENVIRONMENT, { ...config, workspace }))} />}
+      {addDialog}
       {open?.kind === "edit" && <EnvironmentDialog workspace={workspace} env={open.env} box={read.data?.environments ?? []} busy={busy} onClose={close} onSave={(config) => done(() => client.run(ENVIRONMENT, config))} />}
       {open?.kind === "ships" && <ShipsDialog row={open.row} busy={busy} onClose={close} onSave={(ships, image) => done(() => client.run(SHIPS, { repository: open.row.url, ships, ...(ships === "image" ? { image } : {}) }))} />}
       {open?.kind === "take" && (
@@ -189,6 +282,85 @@ export function Environments(props: { workspace: string; uses: boolean; may: boo
           </AlertDialogContent>
         </AlertDialog>
       )}
+    </div>
+  );
+}
+
+/** A count to press, in a rounded pill: "5 waiting", "1 only on prod". */
+function Count(props: { label: string; open: boolean; warm: boolean; onClick: () => void }) {
+  const tint = props.warm ? "border-warning/30 bg-warning/10 text-warning hover:bg-warning/15" : "border-border bg-muted text-foreground hover:bg-accent";
+  return (
+    <button type="button" aria-expanded={props.open} onClick={props.onClick} className={`inline-flex h-6 w-fit items-center gap-1 rounded-full border px-2.5 text-xs font-medium ${tint}`}>
+      {props.label}
+      <ChevronDown className={`size-3 transition-transform ${props.open ? "rotate-180" : ""}`} />
+    </button>
+  );
+}
+
+/** One cell: what it reads, then where it stands against the cell on its left. */
+function Place(props: { slot: Slot; row: Row; now: number; listed?: Listed; onList: (only: boolean) => void }) {
+  const { slot, row, listed, onList } = props;
+  const c = slot.cell;
+  const version = versionOf(row.ships, c);
+  const waits = c?.waiting?.count ?? 0;
+  const only = c?.only?.count ?? 0;
+  return (
+    <span className="flex flex-col items-start gap-1">
+      <span className="font-mono" title={[c?.address, c?.commit].filter(Boolean).join("\n") || undefined}>
+        {slot.reads || (c ? "" : "…")}
+        {version && <span className="text-muted-foreground"> {version}</span>}
+      </span>
+      {!c ? null : c.problem && !c.waiting ? (
+        <span className="line-clamp-2 max-w-64 text-xs whitespace-normal text-destructive" title={c.problem}>
+          {c.problem}
+        </span>
+      ) : !c.waiting ? null : waits || only ? (
+        <span className="flex flex-wrap gap-1">
+          {waits > 0 && <Count label={`${waits} waiting`} warm open={!!listed && !listed.only} onClick={() => onList(false)} />}
+          {only > 0 && <Count label={`${only} only on ${slot.environment}`} warm={false} open={!!listed?.only} onClick={() => onList(true)} />}
+        </span>
+      ) : (
+        <span className="text-muted-foreground">Up to date</span>
+      )}
+    </span>
+  );
+}
+
+/** What waits for a cell, or is only on it, under its row: a line for each,
+ *  each opening its commit on its forge, and Copy as notes. */
+function List(props: { title: string; move?: string; list: Between; now: number; open: (commit: string) => void; onClose: () => void }) {
+  const { title, move, list, now, open, onClose } = props;
+  const [copied, setCopied] = useState<boolean>();
+  const more = list.count - list.changes.length;
+  return (
+    <div className="flex flex-col gap-1 rounded-lg border bg-muted/40 px-4 pt-2 pb-1">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="font-semibold">{title}</span>
+          <span className="text-muted-foreground">{countOf(list)}</span>
+          {move && <span className="font-mono text-muted-foreground">{move}</span>}
+        </div>
+        <div className="flex items-center gap-1">
+          <Button variant="outline" size="sm" onClick={() => void copyText(notes(list)).then(setCopied)}>
+            {copied === undefined ? "Copy as notes" : copied ? "Copied" : "Can't copy here"}
+          </Button>
+          <Button variant="ghost" size="icon" aria-label="Close" onClick={onClose}>
+            <X className="size-4" />
+          </Button>
+        </div>
+      </div>
+      <ul className="flex flex-col">
+        {list.changes.map((c) => (
+          <li key={c.commit} className="border-t">
+            <button type="button" className="flex w-full items-baseline gap-3 py-2 text-left hover:underline" title={c.commit} onClick={() => open(c.commit)}>
+              <span className="w-14 shrink-0 font-mono text-muted-foreground">{c.number !== undefined ? `#${c.number}` : ""}</span>
+              <span className="min-w-0 flex-1">{c.title}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">{ago(c.date, now)}</span>
+            </button>
+          </li>
+        ))}
+        {more > 0 && <li className="border-t py-2 text-muted-foreground">and {more} more</li>}
+      </ul>
     </div>
   );
 }

@@ -89,6 +89,19 @@ its registry (its `org.opencontainers.image.revision` label is the commit),
 and a branch or a release through strut's `git/remote-refs`, as the person
 asking. An environment no workspace uses any more is deleted.
 
+The tool also says what waits for each environment. Each cell is compared
+with the cell on its left in its workspace, the first with the head of the
+repository's default branch: `waiting` is what the left has that it lacks,
+`only` what it has that the left lacks (a fix made straight on it). Each is
+a `count` and the newest `changes`, each one a pull request's `title`, its
+`number` when the commit's text gives one, its `commit` and `date`, read
+with git alone through strut's `git/compare`. A workspace that uses prod
+alone compares prod with the default branch, so each workspace has its
+own `cells`. Given a `repository` and a `commit` of it, such as a pull
+request's merge commit, each of its cells says whether it `has` it, and
+`commit.has` whether its default branch does: on prod, waiting, or not
+merged.
+
 ### A workspace's chat
 
 Whatever sets a workspace up for the person who made it shows its work

@@ -16,22 +16,25 @@ secret.
 
 | Part | What |
 | --- | --- |
-| `graph/Repository.yaml`, `graph/Workspace.yaml` | The two graph types, and the `Workspace -[INCLUDES]-> Repository` link |
+| `graph/Repository.yaml`, `graph/Workspace.yaml`, `graph/Environment.yaml` | The three graph types, and the `Workspace -[INCLUDES]-> Repository` and `Workspace -[DEPLOYS_TO]-> Environment` links |
 | `concepts/Repositories.md` | The `Repositories` page: the contract another package reads these nodes by (each field, the link, a workspace's page) |
 | `concepts/Code Change.md` | The `Code Change` page, a kind of job under strut's `Job`: how a change to one of the box's repositories is made and how it ends (below) |
 | `concepts/Recent Workspaces.md` | The `Recent Workspaces` page, under strut's `Recent Work`: every agent turn opens with the box's workspaces and their repositories, the ones the person chatted about lately first (below) |
 | `concepts/Codebase.md` | The `Codebase` page, a root: short, and it stays as it is. Under it go a page for each workspace that has been baked, and later a page for each repository and each feature |
-| `apps/code/` | **Code**, every person's app, about making workspaces: a card for each, with its repositories, each with its branch and when it was last checked, a link to its page once it is baked, a link to the viewer's chat about it, and its files, such as its setup, once a package keeps some on it (`src/files.ts`). **New workspace** takes a name and repositories ticked from what the viewer's accounts reach (strut's `git/repositories`) or added by address. It and the suggested default's **Set up** take optional **Additional information**, and right after either the app opens Jamie in the chat about the new workspace (`src/chat.ts`). A card's menu adds repositories, renames and deletes; a repository is taken out with its ×. Opened with an address (`add`), it opens New workspace with it filled in (`src/input.ts`) |
+| `apps/code/` | **Code**, every person's app, about making workspaces: a card for each, with its repositories, each with its branch and when it was last checked, a link to its page once it is baked, a link to the viewer's chat about it, and its files, such as its setup, once a package keeps some on it (`src/files.ts`). **New workspace** takes a name and repositories ticked from what the viewer's accounts reach (strut's `git/repositories`) or added by address. It and the suggested default's **Set up** take optional **Additional information**, and right after either the app opens Jamie in the chat about the new workspace (`src/chat.ts`). A card's menu adds repositories, renames and deletes; a repository is taken out with its ×. Opened with an address (`add`), it opens New workspace with it filled in (`src/input.ts`) Once a workspace uses an environment, its card is a table: its repositories down, its environments across, each cell what that environment reads (`:stable`, `@main`, a release's tag) and *Up to date* or how many pull requests wait for it; pressing the count lists them, with **Copy as notes**. The card's top line says what waits ("9 waiting for prod · 2 for staging"), and **Edit environments** shows the controls that change them (`src/environments.tsx`, `src/cells.ts`) |
 | `workflows/check.yaml` | Every 15 minutes (`schedules:` in `strut.yaml`): `heads`, then `ingest` on each repository whose head is not ingested. It writes no workspace |
 | `workflows/ingest.yaml` | Takes a repository in at its head. Today it only records the commit: a parser plugs in here, before `record` |
 | `steps/repositories.ts` | The job agent's tool and the app's read: the workspaces and their repositories, each workspace's page, and what the forges reach as the caller |
 | `steps/workspace.ts` | The job agent's tool and the app's New workspace and changes: make a workspace, or put repositories in one or take them out, as the caller |
 | `steps/rename.ts`, `delete.ts` | The app's Rename and Delete |
+| `steps/environments.ts` | What each environment runs, for each repository of a workspace, and what waits for it, read live: the job agent's tool and the app's table (below) |
+| `steps/environment.ts`, `ships.ts` | Add an environment to a workspace, change it or take it out; say how a repository ships: the app's and the job agent's, as the caller |
+| `steps/_environments.ts` | Reading a cell: an image's registry, a branch or the newest release; what waits for it, through strut's `git/compare`; and changing environments |
 | `steps/default-workspace.ts` | The suggested default workspace's **Set up**, a person's press in the Code app |
 | `steps/recent.ts` | The `Recent Workspaces` page's read step, which strut runs as the person before each turn |
 | `steps/heads.ts` | `check`'s pass: strut's `git/remote-head` on each remote, four at a time, as the run's person |
 | `steps/record.ts` | `ingest`'s step: the head, recorded as ingested |
-| `strut.yaml` `job:` | The job agent's tools: `repositories` and `workspace`, and strut's own `git/push` and `git/pull-request` |
+| `strut.yaml` `job:` | The job agent's tools: `repositories`, `workspace`, `environments`, `environment` and `ships`, and strut's own `git/push` and `git/pull-request` |
 | `steps/_code.ts` | What the steps share |
 
 How it holds together:
@@ -285,8 +288,72 @@ package serving the repository's host names on its `provides.git` entry
 review, and a push waiting on their yes would end the turn before the
 pull request could be opened. This package names no forge.
 
+## Environments
+
+An environment is where the box's software runs, such as staging or prod:
+one per name for the whole box, each workspace using some. It names the
+image `tag` it runs, the `branch` it runs, and whether it takes
+pre-releases. A repository says how it `ships`:
+
+- **image**: a build published to a registry (its `image` address, such
+  as `ghcr.io/acme/app`), read at the environment's tag. The registry is
+  asked for the tag's manifest and its config, whose
+  `org.opencontainers.image.revision` label is the commit it was built
+  from: any registry answers the same way (ghcr, Docker Hub, the clouds'),
+  with an anonymous pull token, so a public image reads and a private one
+  says so.
+- **branch**: the environment's branch, as a box follows a strut package
+  at `@stable`.
+- **release**: its newest version tag (`v1.4.0`), or its newest
+  pre-release (`v1.5.0-rc.1`) where the environment takes them.
+
+A branch and a release are read through strut's `git/remote-refs`
+(stakwork/strut#1097), as the person asking, with their own token for the
+repository's host. Nothing is kept: each cell is read when the table or
+the job agent asks (`stadeum_code_environments`).
+
+**What waits.** Each cell is compared with the cell on its left in its
+workspace, and the first with the head of the repository's default branch
+(`main` is not an environment). What the left has that it lacks is
+`waiting` for it; what it has that the left lacks is `only` on it, such as
+a fix made straight on prod. Two cells with the same commit are not
+compared, and a cell with a problem, or whose left has one, says nothing.
+A workspace that uses prod alone compares prod with the default branch,
+so each workspace gets its own cells. The commits come from strut's
+`git/compare` (stakwork/strut#1098): git alone, first parent only, so a
+merged pull request is one line, read as the person asking. A line is the
+pull request's title as a forge's release notes list it, with no forge's
+API: a merge's first line of body ("Merge pull request #1092 from …"
+carries the title there), else the subject, a squash's "… (#1092)". Its
+number is the one the text gives. A job's lists hold at most `limit` (20
+unless asked), beside how many in all.
+
+"Is #1092 on prod?" is `environments { repository, commit }` with the pull
+request's merge commit: each of that repository's cells says whether it
+`has` it, and `commit.has` whether its default branch does (merged). A
+commit belongs to one repository, so only its remote is asked.
+
+On a strut without `git/compare`, every cell still reads, and the answer's
+`problem` says what is missing. The plan is `PLAN.md`
+(stakwork/strut-code#23); Promote, and where each environment runs (the
+boxes on each tag), come later.
+
 ## Versions
 
+- **0.11.0** Environments: the `Environment` type (one per name for the
+  whole box, linked from each workspace that uses it by `DEPLOYS_TO`),
+  `ships` and `image` on `Repository`, the `environments`, `environment`
+  and `ships` steps (the job agent's tools too), and the Code app's table
+  on each workspace's card. A branch or a release is read with strut's
+  `git/remote-refs` (stakwork/strut#1097): on a strut without it, those
+  cells say so and images still read. Each cell also says what waits for
+  it and what is only on it, by pull request, through strut's
+  `git/compare` (stakwork/strut#1098), and with a `commit`, whether it
+  has it: on a strut without it, the cells read and the answer says why
+  no more. The card is that table, with what waits on its top line, a
+  list under a row with Copy as notes, and the controls behind Edit
+  environments. **Do not promote 0.11.0 to `stable` until
+  stakwork/strut#1097 and stakwork/strut#1098 are merged and released.**
 - **0.10.6** The `Code Change` page: a pull request is against the
   default branch, never stacked on another, whatever the brief asks;
   work that needs an unmerged change goes in that pull request. Two
@@ -470,7 +537,8 @@ STRUT_DIR=../strut npm test
 
 `STRUT_DIR` is a strut checkout with its install (`yarn install
 --frozen-lockfile --ignore-scripts`, and the same in `kit/`), with the
-package seams (stakwork/strut#851). `.github/workflows/checks.yml` runs
+package seams (stakwork/strut#851), `git/remote-refs`
+(stakwork/strut#1097) and `git/compare` (stakwork/strut#1098). `.github/workflows/checks.yml` runs
 it on every pull request and push to `main`: against strut's `main` once
 it has `git/repositories`, and until then against #851's branch,
 `plan/package-seams`.

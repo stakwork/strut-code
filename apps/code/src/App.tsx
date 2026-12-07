@@ -24,6 +24,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { chatAbout, JAMIE, lookForChat, type Found } from "./chat";
+import { Environments, Waiting } from "./environments";
 import { foldersOn, ordered, readFolder, shown, type Folder, type Folders } from "./files";
 import { addressToAdd } from "./input";
 
@@ -54,6 +55,8 @@ interface Workspace {
   page?: { name: string; ref_id: string };
   /** What its Set up was told: "Additional information". */
   note?: string;
+  /** The environments it uses, by name: what each runs is read on its card. */
+  environments?: string[];
 }
 interface Reach {
   url: string;
@@ -109,6 +112,8 @@ export default function App() {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<Open>();
+  /** The workspace whose environments are being changed, behind Edit environments. */
+  const [editing, setEditing] = useState<string>();
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 30_000);
@@ -270,7 +275,8 @@ export default function App() {
         <Card key={w.name} className="gap-2 py-4">
           <CardHeader className="flex flex-row items-center justify-between gap-2 px-4">
             <CardTitle className="font-mono text-base">{w.name}</CardTitle>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
+              {!!w.environments?.length && <Waiting workspace={w.name} may={may} busy={busy} editing={editing === w.name} onEdit={() => setEditing((e) => (e === w.name ? undefined : w.name))} />}
               {(() => {
                 const chat = chatOf.get(w.ref_id);
                 return chat && "session" in chat ? (
@@ -321,7 +327,23 @@ export default function App() {
                     : "Its chat can't be opened from here: this box's strut can't find a chat about a workspace yet."}
               </p>
             )}
-            {w.repositories.map((url) => {
+            {!!w.environments?.length && (
+              <Environments
+                workspace={w.name}
+                uses={w.environments}
+                repositories={w.repositories.map((u) => byUrl.get(u)).filter((r): r is Repository => !!r)}
+                may={may}
+                busy={busy}
+                now={now}
+                editing={editing === w.name}
+                act={act}
+                takeOut={(url) => {
+                  const r = byUrl.get(url);
+                  if (r) setOpen({ kind: "take", workspace: w, repository: r });
+                }}
+              />
+            )}
+            {!w.environments?.length && w.repositories.map((url) => {
               const r = byUrl.get(url);
               if (!r) return null;
               return (
@@ -350,6 +372,7 @@ export default function App() {
                 </div>
               );
             })}
+            {!w.environments?.length && <Environments workspace={w.name} uses={[]} repositories={[]} may={may} busy={busy} now={now} editing={false} act={act} />}
           </CardContent>
         </Card>
       ))}

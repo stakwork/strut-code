@@ -7,6 +7,10 @@ attributes:
   checked: ?string
   ingested: ?string
   problem: ?string
+  # How it ships to an environment: image, branch or release. Absent: not shipped.
+  ships: ?string
+  # The image's address with no tag, when it ships as an image: ghcr.io/acme/app.
+  image: ?string
 key_spec: url
 index: [name, url]
 title_key: name

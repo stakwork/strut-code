@@ -12,6 +12,14 @@ export const REPOSITORY = "Repository";
 export const WORKSPACE = "Workspace";
 /** `Workspace -[INCLUDES]-> Repository`: one edge for each repository in it. */
 export const INCLUDES = "INCLUDES";
+/** A place the box's software runs, such as staging or prod: one per name
+ *  for the whole box. */
+export const ENVIRONMENT = "Environment";
+/** `Workspace -[DEPLOYS_TO]-> Environment`: one edge for each environment it uses. */
+export const DEPLOYS_TO = "DEPLOYS_TO";
+/** How a repository ships to an environment (its `ships`). */
+export const SHIPS = ["image", "branch", "release"] as const;
+export type Ships = (typeof SHIPS)[number];
 
 /** A workspace's name: what pods' `claim { workspace }` takes. */
 export const WORKSPACE_NAME = /^[a-z0-9][a-z0-9._-]{0,62}$/;
@@ -47,7 +55,15 @@ export interface Ctx {
   principal?: string;
   /** Set when the run is a fire of an automation: `check`'s schedule. */
   automation?: { id: string };
+  /** The run's own services: `http`, what an image's registry is asked with. */
+  services?: { http?: Http };
 }
+
+/** Strut's `ctx.services.http`, as these steps call it. */
+export type Http = (
+  url: string,
+  opts?: { method?: string; headers?: Record<string, string>; query?: Record<string, string>; timeout?: number },
+) => Promise<{ status: number; ok: boolean; headers: Record<string, string>; body: unknown }>;
 
 export const asCtx = (ctx: unknown): Ctx => ctx as Ctx;
 
@@ -100,6 +116,24 @@ export interface Repo {
   checked?: string;
   ingested?: string;
   problem?: string;
+  /** How it ships to an environment. Absent: not shipped. */
+  ships?: Ships;
+  /** The image's address with no tag, when it ships as an image. */
+  image?: string;
+}
+
+/** An environment, one of the box's. */
+export interface Env {
+  ref_id: string;
+  name: string;
+  /** The image tag it runs: latest, stable. */
+  tag?: string;
+  /** The branch it runs: main, stable. */
+  branch?: string;
+  /** It runs a repository's newest pre-release. */
+  prerelease?: true;
+  /** Its column, left to right. */
+  order?: number;
 }
 
 export interface Space {
@@ -114,22 +148,43 @@ export interface Space {
   note?: string;
   /** It still carries `main`, which 0.6 and before wrote: `check` clears it. */
   oldMain?: true;
+  /** The environments it uses, by name, in their order. */
+  environments: string[];
 }
 
 export interface List {
   repositories: Repo[];
   workspaces: Space[];
+  /** The box's environments, in their order. */
+  environments: Env[];
 }
 
 const toRepo = (n: Found): Repo => {
   const p = n.properties;
   const r: Repo = { ref_id: n.ref_id, url: text(p["url"]) ?? "", name: text(p["name"]) ?? "" };
-  for (const k of ["branch", "head", "checked", "ingested", "problem"] as const) {
+  for (const k of ["branch", "head", "checked", "ingested", "problem", "image"] as const) {
     const v = text(p[k]);
     if (v) r[k] = v;
   }
+  const ships = text(p["ships"]);
+  if (ships && (SHIPS as readonly string[]).includes(ships)) r.ships = ships as Ships;
   return r;
 };
+
+const toEnv = (n: Found): Env => {
+  const p = n.properties;
+  const e: Env = { ref_id: n.ref_id, name: text(p["name"]) ?? "" };
+  for (const k of ["tag", "branch"] as const) {
+    const v = text(p[k]);
+    if (v) e[k] = v;
+  }
+  if (p["prerelease"] === true) e.prerelease = true;
+  if (typeof p["order"] === "number" && Number.isFinite(p["order"])) e.order = p["order"];
+  return e;
+};
+
+/** Environments in their order: by `order`, then by name. */
+export const byOrder = (a: Env, b: Env) => (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER) || a.name.localeCompare(b.name);
 
 const chunks = <T>(xs: T[], size: number): T[][] => {
   const out: T[][] = [];
@@ -139,18 +194,23 @@ const chunks = <T>(xs: T[], size: number): T[][] => {
 
 /** The workspaces and their repositories as the graph holds them now. */
 export async function readList(ctx: Ctx): Promise<List> {
-  const [repoNodes, spaceNodes] = await Promise.all([all(ctx, REPOSITORY), all(ctx, WORKSPACE)]);
+  const [repoNodes, spaceNodes, envNodes] = await Promise.all([all(ctx, REPOSITORY), all(ctx, WORKSPACE), all(ctx, ENVIRONMENT)]);
   const repos = repoNodes.map(toRepo).filter((r) => r.url);
+  const envs = envNodes.map(toEnv).filter((e) => e.name).sort(byOrder);
   const byRef = new Map(repos.map((r) => [r.ref_id, r]));
+  const envByRef = new Map(envs.map((e) => [e.ref_id, e]));
   const spaceRefs = new Set(spaceNodes.map((n) => n.ref_id));
   const members = new Map<string, Set<string>>();
+  const uses = new Map<string, Set<string>>();
+  const add = (m: Map<string, Set<string>>, k: string, v: string) => (m.get(k) ?? m.set(k, new Set()).get(k)!).add(v);
   // `graph/graph-edges` takes 1,000 nodes and 5,000 others a call.
   for (const ids of chunks([...spaceRefs], 1000)) {
-    for (const among of chunks([...byRef.keys()], 5000)) {
+    for (const among of chunks([...byRef.keys(), ...envByRef.keys()], 5000)) {
       const { edges } = await graph<{ edges: Array<{ source: string; target: string; edge_type: string }> }>(ctx, "graph-edges", { ref_ids: ids, among });
       for (const e of edges) {
-        if (e.edge_type !== INCLUDES || !spaceRefs.has(e.source) || !byRef.has(e.target)) continue;
-        (members.get(e.source) ?? members.set(e.source, new Set()).get(e.source)!).add(byRef.get(e.target)!.url);
+        if (!spaceRefs.has(e.source)) continue;
+        if (e.edge_type === INCLUDES && byRef.has(e.target)) add(members, e.source, byRef.get(e.target)!.url);
+        else if (e.edge_type === DEPLOYS_TO && envByRef.has(e.target)) add(uses, e.source, envByRef.get(e.target)!.name);
       }
     }
   }
@@ -169,12 +229,13 @@ export async function readList(ctx: Ctx): Promise<List> {
         ...(page ? { page: { name: pageName(name), ref_id: page } } : {}),
         ...(note ? { note } : {}),
         ...(text(n.properties["main"]) ? { oldMain: true as const } : {}),
+        environments: envs.filter((e) => uses.get(n.ref_id)?.has(e.name)).map((e) => e.name),
       };
     })
     .filter((w) => w.name)
     .sort((a, b) => a.name.localeCompare(b.name));
   repos.sort((a, b) => a.name.localeCompare(b.name) || a.url.localeCompare(b.url));
-  return { repositories: repos, workspaces };
+  return { repositories: repos, workspaces, environments: envs };
 }
 
 /** The workspaces' pages there are, each name's ref_id: one read per 500. */
@@ -203,7 +264,8 @@ export async function findRepository(ctx: Ctx, url: string): Promise<Repo | unde
 export function view(list: List) {
   return {
     repositories: list.repositories.map(({ ref_id: _ref, ...r }) => ({ ...r, workspaces: list.workspaces.filter((w) => w.repositories.includes(r.url)).map((w) => w.name) })),
-    workspaces: list.workspaces.map(({ oldMain: _main, ...w }) => w),
+    // A workspace's environments only when it uses one: most use none.
+    workspaces: list.workspaces.map(({ oldMain: _main, environments, ...w }) => ({ ...w, ...(environments.length ? { environments } : {}) })),
   };
 }
 
@@ -601,7 +663,7 @@ async function newRepository(ctx: Ctx, a: Address, remote: Remote, list: List): 
   if (made.messages?.some((m) => /restored/i.test(m))) {
     await graph(ctx, "edit-node", { ref_id: made.ref_id, node_data: fields });
     const back = await findRepository(ctx, a.url);
-    const stale = (["ingested", "problem"] as const).filter((k) => back?.[k]);
+    const stale = (["ingested", "problem", "ships", "image"] as const).filter((k) => back?.[k]);
     if (stale.length) await graph(ctx, "edit-node", { ref_id: made.ref_id, properties_to_be_deleted: stale });
   }
   return { ref_id: made.ref_id, ...fields };
@@ -717,7 +779,7 @@ export async function changeWorkspace(ctx: Ctx, change: Change) {
   for (const u of removing) wanted.delete(u);
   // A workspace restored from a soft delete keeps only what was asked for.
   const stale = space ? removing : [...already].filter((u) => !wanted.has(u));
-  const self: Space = space ?? { ref_id: ref, name, repositories: [...already] };
+  const self: Space = space ?? { ref_id: ref, name, repositories: [...already], environments: [] };
   const left = await takeOut(ctx, list, self, stale);
 
   const nameOf = new Map(list.repositories.map((r) => [r.url, r.name]));
@@ -763,8 +825,8 @@ export async function renameWorkspace(ctx: Ctx, from: unknown, to: unknown) {
 }
 
 /** Delete a workspace: its page first, then its links, then the node, and
- *  each repository it was the last workspace of. What other packages keep
- *  on the node (pods' `.pod/`) goes with it, by strut's rule. */
+ *  each repository and environment it was the last workspace of. What other
+ *  packages keep on the node (pods' `.pod/`) goes with it, by strut's rule. */
 export async function deleteWorkspace(ctx: Ctx, raw: unknown) {
   const name = workspaceName(raw);
   const list = await readList(ctx);
@@ -774,6 +836,10 @@ export async function deleteWorkspace(ctx: Ctx, raw: unknown) {
   if (space.page) await graph(ctx, "delete-node", { ref_id: space.page.ref_id, reason: `its workspace, ${name}, was deleted` });
   const left = await takeOut(ctx, list, space, space.repositories);
   await graph(ctx, "delete-node", { ref_id: space.ref_id, reason: "deleted in the Code app" });
+  for (const env of list.environments) {
+    if (!space.environments.includes(env.name) || list.workspaces.some((w) => w.ref_id !== space.ref_id && w.environments.includes(env.name))) continue;
+    await graph(ctx, "delete-node", { ref_id: env.ref_id, reason: `${name}, the last workspace that used it, was deleted` });
+  }
   return { deleted: name, left };
 }
 

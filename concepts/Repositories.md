@@ -1,6 +1,6 @@
 ---
 name: Repositories
-description: The box's workspaces and the repositories in them, kept by the stadeum/code package in the graph, and how another package reads them.
+description: The box's workspaces, the repositories in them and the environments they run in, kept by the stadeum/code package in the graph, and how another package reads them.
 ---
 The box's workspaces, and the repositories in them, are graph nodes kept
 by the `stadeum/code` package. People make and change workspaces in its
@@ -49,6 +49,8 @@ Keyed by `url`.
 | `checked` | When its remote was last asked, ISO 8601 in UTC. |
 | `ingested` | The commit `ingest` last took in. Absent until it ran once. A `head` that differs is waiting for `ingest`. |
 | `problem` | Why its last check failed, in a sentence. Absent when it passed. |
+| `ships` | How it ships to an environment: `image` (a build published to a registry, run at the environment's tag), `branch` (one of its branches) or `release` (its newest version tag, such as `v1.4.0`). Absent: not shipped. |
+| `image` | Its image's address with no tag, when `ships` is `image`: `ghcr.io/acme/app`, or `acme/app` on Docker Hub. |
 
 ### `Workspace`
 
@@ -68,6 +70,38 @@ A workspace renamed in the Code app stays the same node (its `ref_id`),
 so what is kept on it stays. A reader that keeps a workspace's name
 finds it by its `ref_id` after a rename.
 
+### `Environment`
+
+Keyed by `name`. A place the box's software runs, such as staging or
+prod: one per name for the whole box, whichever workspaces use it.
+
+| Field | Holds |
+| --- | --- |
+| `name` | A workspace's grammar: lowercase letters, digits, `.`, `_` and `-`, such as `prod`. Two names strut's graph keys alike (`pre-prod`, `preprod`) are refused as one. |
+| `tag` | The image tag it runs, for a repository that ships as an image: `latest`, `stable`. |
+| `branch` | The branch it runs, for a repository that ships as a branch: `main`, `stable`. |
+| `prerelease` | True when it runs a repository's newest pre-release (`v1.5.0-rc.1`), for one that ships by releases. Absent: its newest release. |
+| `order` | Its column, left to right, from 0: the one closest to the code first. |
+
+What an environment runs of a repository is read live, never kept: the
+`environments` tool (`stadeum_code_environments`) reads an image's tag from
+its registry (its `org.opencontainers.image.revision` label is the commit),
+and a branch or a release through strut's `git/remote-refs`, as the person
+asking. An environment no workspace uses any more is deleted.
+
+The tool also says what waits for each environment. Each cell is compared
+with the cell on its left in its workspace, the first with the head of the
+repository's default branch: `waiting` is what the left has that it lacks,
+`only` what it has that the left lacks (a fix made straight on it). Each is
+a `count` and the newest `changes`, each one a pull request's `title`, its
+`number` when the commit's text gives one, its `commit` and `date`, read
+with git alone through strut's `git/compare`. A workspace that uses prod
+alone compares prod with the default branch, so each workspace has its
+own `cells`. Given a `repository` and a `commit` of it, such as a pull
+request's merge commit, each of its cells says whether it `has` it, and
+`commit.has` whether its default branch does: on prod, waiting, or not
+merged.
+
 ### A workspace's chat
 
 Whatever sets a workspace up for the person who made it shows its work
@@ -78,7 +112,7 @@ up, the Code app asks strut for that person's chat about the workspace
 and each workspace's card links to the newest one. A setup started some
 other way, or none, shows no chat, and the Code app says so.
 
-### The link
+### The links
 
 `Workspace -[INCLUDES]-> Repository`, one edge for each repository in the
 workspace. A workspace holds one repository at least, and a repository
@@ -90,6 +124,10 @@ To read a workspace's repositories: find the `Workspace` by `name`
 (`graph/find`) and take its `INCLUDES` neighbours
 (`graph/graph-neighbors`). No `Workspace` of that name means the box has
 none: the package is not installed, or nobody made it.
+
+`Workspace -[DEPLOYS_TO]-> Environment`, one edge for each environment the
+workspace uses. Deleting a workspace deletes each environment no other
+workspace uses.
 
 ### A workspace's page
 

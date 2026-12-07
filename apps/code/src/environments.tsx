@@ -145,7 +145,8 @@ export function Environments(props: {
   const environments: Array<Pick<BoxEnv, "name"> & Partial<BoxEnv>> = read.data ? t.environments : uses.map((name) => ({ name }));
   const rows: Row[] = read.data ? t.rows : repositories.map((r) => ({ url: r.url, name: r.name, cells: uses.map((environment) => ({ environment, reads: "" })) }));
   const byUrl = new Map(repositories.map((r) => [r.url, r]));
-  const columns = environments.length + 1 + (editing && takeOut ? 1 : 0);
+  // The last column takes the width the others leave, and a row's × while editing.
+  const columns = environments.length + 2;
   const toggle = (l: Listed) => setListed((was) => (was && was.url === l.url && was.environment === l.environment && was.only === l.only ? undefined : l));
 
   return (
@@ -175,7 +176,7 @@ export function Environments(props: {
                 </div>
               </TableHead>
             ))}
-            {editing && takeOut && <TableHead />}
+            <TableHead />
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -214,15 +215,13 @@ export function Environments(props: {
                       Not shipped
                     </TableCell>
                   )}
-                  {editing && takeOut && (
-                    <TableCell className="py-2 text-right align-top">
-                      {repositories.length > 1 && (
-                        <Button variant="ghost" size="icon" aria-label={`Take ${r.name} out of ${workspace}`} title={`Take it out of ${workspace}`} disabled={busy} onClick={() => takeOut(r.url)}>
-                          <X className="size-4" />
-                        </Button>
-                      )}
-                    </TableCell>
-                  )}
+                  <TableCell className="py-2 text-right align-top">
+                    {editing && takeOut && repositories.length > 1 && (
+                      <Button variant="ghost" size="icon" aria-label={`Take ${r.name} out of ${workspace}`} title={`Take it out of ${workspace}`} disabled={busy} onClick={() => takeOut(r.url)}>
+                        <X className="size-4" />
+                      </Button>
+                    )}
+                  </TableCell>
                 </TableRow>
                 {shown && list && (
                   <TableRow className="hover:bg-transparent">

@@ -198,7 +198,7 @@ export function Environments(props: {
                         </span>
                       )}
                       {editing && may && (
-                        <button type="button" className="text-xs text-muted-foreground hover:underline" disabled={busy} title={r.image} onClick={() => setOpen({ kind: "ships", row: r })}>
+                        <button type="button" className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground" disabled={busy} title={r.image} onClick={() => setOpen({ kind: "ships", row: r })}>
                           {r.ships ? `Ships as ${shipsLabel(r.ships).toLowerCase()}` : "Not shipped"}
                         </button>
                       )}
@@ -212,7 +212,13 @@ export function Environments(props: {
                     ))
                   ) : (
                     <TableCell colSpan={environments.length} className="py-3 align-top text-muted-foreground">
-                      Not shipped
+                      {editing && may ? (
+                        <button type="button" className="underline underline-offset-2 hover:text-foreground" disabled={busy} onClick={() => setOpen({ kind: "ships", row: r })}>
+                          Not shipped
+                        </button>
+                      ) : (
+                        "Not shipped"
+                      )}
                     </TableCell>
                   )}
                   <TableCell className="py-2 text-right align-top">
@@ -442,7 +448,7 @@ function EnvironmentDialog(props: { workspace: string; env?: BoxEnv; box: BoxEnv
  *  releases, or not at all. */
 function ShipsDialog(props: { row: Row; busy: boolean; onClose: () => void; onSave: (ships: Ships | "none", image: string) => Promise<void> }) {
   const { row, busy, onClose, onSave } = props;
-  const [ships, setShips] = useState<Ships | "none">(row.ships ?? "none");
+  const [ships, setShips] = useState<Ships | "none">(row.ships ?? "image");
   const [image, setImage] = useState(row.image ?? "");
   const submit = (e: FormEvent) => {
     e.preventDefault();

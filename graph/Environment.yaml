@@ -1,0 +1,14 @@
+type_description: A place the box's software runs, such as staging or prod, and which version of each repository it runs. One per name for the whole box; each workspace links to the ones it uses. Kept by the stadeum/code package; the Repositories page says what each field holds.
+attributes:
+  name: string
+  # The image tag it runs, for a repository that ships as an image: latest, stable.
+  tag: ?string
+  # The branch it runs, for a repository that ships as a branch: main, stable.
+  branch: ?string
+  # It runs a repository's newest pre-release, for one that ships by releases.
+  prerelease: ?boolean
+  # Its column, left to right: the one closest to the code first.
+  order: ?int
+key_spec: name
+index: [name]
+title_key: name

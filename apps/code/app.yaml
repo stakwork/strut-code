@@ -18,7 +18,8 @@ grants:
   # (stakwork/strut#858) refuses a package's page, and there is no link.
   # Strut's `node/files` reads what packages keep on a workspace's node,
   # such as its setup (pods' `.pod/`), for each card's files (src/files.ts):
-  # read only, and naming no package.
-  steps: [stadeum/code/repositories, stadeum/code/workspace, stadeum/code/default-workspace, stadeum/code/rename, stadeum/code/delete, conversation/list, node/files]
+  # read only, and naming no package. `environments` reads what each
+  # environment runs; `environment` and `ships` change them, as the viewer.
+  steps: [stadeum/code/repositories, stadeum/code/workspace, stadeum/code/default-workspace, stadeum/code/rename, stadeum/code/delete, stadeum/code/environments, stadeum/code/environment, stadeum/code/ships, conversation/list, node/files]
   sqlite: false
   automations: []

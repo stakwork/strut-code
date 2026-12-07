@@ -1,5 +1,5 @@
 import { z, defineStep } from "strut";
-import { asCtx, mayChange, reach, readList, suggestion, view } from "./_code.js";
+import { asCtx, mayChange, reach, readList, SHIPS, suggestion, view } from "./_code.js";
 
 export default defineStep({
   type: "stadeum/code/repositories",
@@ -7,9 +7,9 @@ export default defineStep({
     "The box's workspaces and their repositories, and what each forge's token reaches as you. " +
     "Each workspace: its `name` (what a pod is claimed for), its `repositories`' urls, its `page` once it has been baked: " +
     "the Concept `<name> workspace`, a diagram of its systems and how they connect, the system in words and how to run it; " +
-    "and its `note`, what the person who set it up wrote for its setup. " +
+    "its `note`, what the person who set it up wrote for its setup; and the `environments` it uses (what each runs: stadeum_code_environments). " +
     "Each repository the box holds: its https `url`, `name`, default `branch`, the `head` commit last seen on it, when it was `checked`, the commit last `ingested`, " +
-    "a `problem` when its last check failed, and the `workspaces` it is in. " +
+    "a `problem` when its last check failed, how it `ships` to an environment (and its `image`), and the `workspaces` it is in. " +
     "`reachable`: every repository the forges' tokens reach as you (strut's git/repositories), whether or not the box holds it, each with its `url`, `name`, " +
     "whether it is `private`, when it was `pushed` and its `description`; `hosts` says which forges were asked, and why one reached nothing. " +
     "While the box has no workspace, `suggested` is the default one from what you reach, written only when a person presses Set up in the Code app. " +
@@ -28,6 +28,8 @@ export default defineStep({
         checked: z.string().optional(),
         ingested: z.string().optional(),
         problem: z.string().optional(),
+        ships: z.enum(SHIPS).optional().describe("How it ships to an environment: image, branch or release"),
+        image: z.string().optional().describe("Its image's address with no tag, when it ships as an image"),
         workspaces: z.array(z.string()),
       }),
     ),
@@ -38,6 +40,7 @@ export default defineStep({
         repositories: z.array(z.string()),
         note: z.string().optional().describe("What the person who set it up wrote in Set up's Additional information"),
         page: z.object({ name: z.string(), ref_id: z.string() }).optional().describe("Its page, the Concept `<name> workspace`: absent until the workspace is baked."),
+        environments: z.array(z.string()).optional().describe("The environments it uses, by name, in their order: what each runs is stadeum_code_environments'"),
       }),
     ),
     reachable: z

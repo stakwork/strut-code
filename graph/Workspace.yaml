@@ -16,3 +16,5 @@ index: [name]
 title_key: name
 edges:
   - [INCLUDES, Repository]
+  # The environments it uses: one each, an environment shared by every workspace that uses it.
+  - [DEPLOYS_TO, Environment]

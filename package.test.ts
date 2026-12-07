@@ -42,6 +42,8 @@ import { address, askRemote, defaultWorkspace, noteOf, reach, recentItems, refus
 import { addressToAdd } from "./apps/code/src/input.ts";
 import { chatAbout, lookForChat } from "./apps/code/src/chat.ts";
 import { foldersOn, ordered, readFolder, shown } from "./apps/code/src/files.ts";
+import { branchOf, compareVersions, environmentName, imageAddress, newestRelease, readCells, registryOf, tagOf, versionOf } from "./steps/_environments.ts";
+import { table, type EnvRead } from "./apps/code/src/cells.ts";
 
 const STRUT = resolve(process.env["STRUT_DIR"] ?? "../strut");
 // Nobody's token: not this machine's, not its git's. github.com is read with none.
@@ -322,6 +324,146 @@ describe("an address, a name and the default workspace", () => {
     assert.deepEqual(ordered(["scripts/z.sh", "setup.sh", "Dockerfile", "a/b/c", "docker-compose.yml"]), ["docker-compose.yml", "Dockerfile", "setup.sh", "scripts/z.sh", "a/b/c"]);
   });
 });
+
+describe("environments, their parts", () => {
+  it("takes an image's address one way, its registry from its first part, and refuses a tag, a digest or a scheme", () => {
+    assert.equal(imageAddress(" GHCR.io/Stakwork/Strut "), "ghcr.io/stakwork/strut");
+    assert.equal(imageAddress("sphinxlightning/sphinx-voice"), "sphinxlightning/sphinx-voice");
+    assert.equal(imageAddress("localhost:5000/acme/app"), "localhost:5000/acme/app");
+    assert.throws(() => imageAddress("ghcr.io/stakwork/strut:stable"), /without its tag; each environment says which tag it runs/);
+    assert.throws(() => imageAddress("ghcr.io/stakwork/strut@sha256:abc"), /without its digest/);
+    assert.throws(() => imageAddress("https://ghcr.io/stakwork/strut"), /has no scheme/);
+    assert.throws(() => imageAddress("ghcr.io/Acme App"), /is not an image's address/);
+    assert.throws(() => imageAddress(""), /such as ghcr.io\/acme\/app/);
+    assert.deepEqual(registryOf("ghcr.io/stakwork/strut"), { base: "https://ghcr.io", name: "stakwork/strut" });
+    assert.deepEqual(registryOf("sphinxlightning/sphinx-voice"), { base: "https://registry-1.docker.io", name: "sphinxlightning/sphinx-voice" });
+    assert.deepEqual(registryOf("redis"), { base: "https://registry-1.docker.io", name: "library/redis" });
+    assert.deepEqual(registryOf("docker.io/library/redis"), { base: "https://registry-1.docker.io", name: "library/redis" });
+    assert.deepEqual(registryOf("127.0.0.1:5000/acme/app"), { base: "http://127.0.0.1:5000", name: "acme/app" }, "plain http only to this machine");
+  });
+
+  it("takes an environment's name as a workspace's, and a tag and a branch as git and registries do; an empty one clears it", () => {
+    assert.equal(environmentName(" Prod "), "prod");
+    assert.throws(() => environmentName("pre prod"), /is not an environment's name/);
+    assert.equal(tagOf("stable"), "stable");
+    assert.equal(tagOf(""), null);
+    assert.equal(tagOf(undefined), undefined);
+    assert.throws(() => tagOf("-x"), /is not an image tag/);
+    assert.equal(branchOf("release/1.4"), "release/1.4");
+    for (const bad of ["-x", "a..b", "a/", "a.lock", "a b"]) assert.throws(() => branchOf(bad), /is not a branch's name/, bad);
+  });
+
+  it("orders releases as semantic versions: a release above its pre-releases, numbers by number", () => {
+    const order = ["v1.10.0", "v1.2.0", "1.2.0-rc.10", "1.2.0-rc.2", "1.2.0-beta", "v1.2", "v2.0.0-alpha.1", "notes", "latest"];
+    assert.equal(newestRelease(order, false), "v1.10.0");
+    assert.equal(newestRelease(order, true), "v2.0.0-alpha.1");
+    assert.equal(newestRelease(["1.2.0-rc.10", "1.2.0-rc.2"], true), "1.2.0-rc.10");
+    assert.equal(newestRelease(["notes", "latest"], true), undefined);
+    const cmp = (a: string, b: string) => Math.sign(compareVersions(versionOf(a)!, versionOf(b)!));
+    assert.equal(cmp("1.2.0-beta", "1.2.0-rc.1"), -1);
+    assert.equal(cmp("1.2.0-rc.1", "1.2.0"), -1);
+    assert.equal(cmp("1.2.0-1", "1.2.0-alpha"), -1, "a number below a word");
+    assert.equal(cmp("1.2", "1.2.0"), 0);
+    assert.equal(cmp("1.2.0+build.5", "1.2.0"), 0, "build metadata is not ordered");
+  });
+
+  it("says plainly what an older strut lacks to read a branch or a release, and reads nothing it can't", async () => {
+    const list = {
+      repositories: [
+        { ref_id: "r1", url: "https://example.test/acme/pkg", name: "pkg", ships: "branch" as const },
+        { ref_id: "r2", url: "https://example.test/acme/lib", name: "lib", ships: "release" as const },
+        { ref_id: "r3", url: "https://example.test/acme/app", name: "app", ships: "image" as const },
+        { ref_id: "r4", url: "https://example.test/acme/docs", name: "docs" },
+      ],
+      workspaces: [{ ref_id: "w", name: "acme", repositories: ["https://example.test/acme/app", "https://example.test/acme/docs", "https://example.test/acme/lib", "https://example.test/acme/pkg"], environments: ["prod"] }],
+      environments: [{ ref_id: "e", name: "prod", branch: "stable" }],
+    };
+    const cells = await readCells({ registry: {} }, list, list.workspaces);
+    assert.deepEqual(cells, [
+      { repository: "https://example.test/acme/app", environment: "prod", problem: "app ships as an image, and says no image's address" },
+      { repository: "https://example.test/acme/lib", environment: "prod", address: "https://example.test/acme/lib", problem: "this strut can't read a repository's branches or releases: that needs strut's git/remote-refs step (stakwork/strut#1097)" },
+      { repository: "https://example.test/acme/pkg", environment: "prod", address: "https://example.test/acme/pkg@stable", problem: "this strut can't read a repository's branches or releases: that needs strut's git/remote-refs step (stakwork/strut#1097)" },
+    ]);
+  });
+
+  it("lays a workspace out as a table: its environments in order, a row for each repository, and a cell that runs what the one to its left runs as the same", () => {
+    const A = "a".repeat(40);
+    const B = "b".repeat(40);
+    const read: EnvRead = {
+      environments: [
+        { name: "prod", tag: "stable", order: 2, workspaces: ["acme"] },
+        { name: "staging", tag: "latest", order: 1, workspaces: ["acme"] },
+      ],
+      workspaces: [{ name: "acme", environments: ["staging", "prod"], repositories: [{ url: "u/app", name: "app", ships: "image", image: "ghcr.io/acme/app" }, { url: "u/docs", name: "docs" }] }],
+      cells: [
+        { repository: "u/app", environment: "staging", commit: A },
+        { repository: "u/app", environment: "prod", commit: A },
+      ],
+    };
+    const t = table(read, "acme");
+    assert.deepEqual(t.environments.map((e) => e.name), ["staging", "prod"]);
+    assert.deepEqual(t.rows[0]!.cells.map((c) => [c.environment, c.same]), [["staging", false], ["prod", true]]);
+    assert.deepEqual(t.rows[1], { url: "u/docs", name: "docs", cells: [{ environment: "staging", same: false }, { environment: "prod", same: false }] }, "not shipped: no cells");
+    read.cells[1]!.commit = B;
+    assert.equal(table(read, "acme").rows[0]!.cells[1]!.same, false);
+    assert.deepEqual(table(read, "other"), { environments: [], rows: [] });
+  });
+});
+
+/** An image registry on this machine, answering as ghcr does: a 401 that
+ *  names where an anonymous pull token is, then each tag's manifest (a list
+ *  of platforms, or one), then its config with its labels. Each request is
+ *  recorded. */
+async function serveRegistry(images: Record<string, Record<string, { labels?: Record<string, string>; created?: string; platforms?: boolean }>>) {
+  const { createServer } = await import("node:http");
+  const { createHash } = await import("node:crypto");
+  const TOKEN_GIVEN = "anonymous-pull";
+  const digest = (s: string) => `sha256:${createHash("sha256").update(s).digest("hex")}`;
+  const docs = new Map<string, { type: string; body: string }>();
+  const put = (path: string, type: string, body: unknown) => {
+    const text = JSON.stringify(body);
+    docs.set(path, { type, body: text });
+    return digest(text);
+  };
+  for (const [name, tags] of Object.entries(images)) {
+    for (const [tag, img] of Object.entries(tags)) {
+      const cfgText = JSON.stringify({ architecture: "amd64", os: "linux", ...(img.created ? { created: img.created } : {}), config: { ...(img.labels ? { Labels: img.labels } : {}) } });
+      const cfg = digest(cfgText);
+      docs.set(`/v2/${name}/blobs/${cfg}`, { type: "application/octet-stream", body: cfgText });
+      const manifest = { schemaVersion: 2, mediaType: "application/vnd.oci.image.manifest.v1+json", config: { mediaType: "application/vnd.oci.image.config.v1+json", digest: cfg, size: cfgText.length }, layers: [] };
+      if (!img.platforms) {
+        put(`/v2/${name}/manifests/${tag}`, manifest.mediaType, manifest);
+        continue;
+      }
+      const amd = digest(JSON.stringify(manifest));
+      put(`/v2/${name}/manifests/${amd}`, manifest.mediaType, manifest);
+      put(`/v2/${name}/manifests/${tag}`, "application/vnd.oci.image.index.v1+json", {
+        schemaVersion: 2,
+        mediaType: "application/vnd.oci.image.index.v1+json",
+        manifests: [
+          { digest: `sha256:${"0".repeat(64)}`, platform: { os: "linux", architecture: "arm64" } },
+          { digest: amd, platform: { os: "linux", architecture: "amd64" } },
+          { digest: `sha256:${"1".repeat(64)}`, platform: { os: "unknown", architecture: "unknown" } },
+        ],
+      });
+    }
+  }
+  const seen: string[] = [];
+  const server = createServer((req, res) => {
+    const path = (req.url ?? "").split("?")[0]!;
+    seen.push(path);
+    if (path === "/token") return void res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ token: TOKEN_GIVEN }));
+    if (req.headers.authorization !== `Bearer ${TOKEN_GIVEN}`) {
+      return void res.writeHead(401, { "www-authenticate": `Bearer realm="http://${host}/token",service="test",scope="repository:x:pull"`, "content-type": "application/json" }).end("{}");
+    }
+    const doc = docs.get(path);
+    if (!doc) return void res.writeHead(404, { "content-type": "application/json" }).end(JSON.stringify({ errors: [{ code: "MANIFEST_UNKNOWN" }] }));
+    res.writeHead(200, { "content-type": doc.type }).end(doc.body);
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const host = `127.0.0.1:${(server.address() as { port: number }).port}`;
+  return { host, seen, close: () => new Promise<void>((r) => server.close(() => r())) };
+}
 
 describe("stadeum/code on strut", { timeout: 300_000 }, () => {
   let root = "";
@@ -628,10 +770,10 @@ describe("stadeum/code on strut", { timeout: 300_000 }, () => {
     const { packages } = await (await strut.app.request("/packages")).json();
     const pkg = packages.find((p: any) => p.package === "stadeum/code");
     assert.ok(pkg, "installed");
-    assert.equal(pkg.version, "0.10.6");
+    assert.equal(pkg.version, "0.11.0");
     assert.equal(pkg.requires?.binaries, undefined, "it runs no git of its own");
     const job = await strut.workspace.getWorkflow("job");
-    for (const t of ["stadeum/code/repositories", "stadeum/code/workspace", "git/push", "git/pull-request"]) assert.ok(job.params.tools.includes(t), `the job agent is granted ${t}`);
+    for (const t of ["stadeum/code/repositories", "stadeum/code/workspace", "stadeum/code/environments", "stadeum/code/environment", "stadeum/code/ships", "git/push", "git/pull-request"]) assert.ok(job.params.tools.includes(t), `the job agent is granted ${t}`);
     assert.deepEqual((job.params.approve ?? []).filter((t: string) => t.startsWith("stadeum/code/") || t.startsWith("git/")), [], "none asks first: the pull request is the person's review");
     assert.equal(await strut.workspace.getWorkflow("stadeum/code/add").catch(() => undefined), undefined, "no Add a repository apart from a workspace");
     const { automations } = await (await strut.app.request("/automations")).json();
@@ -1158,6 +1300,110 @@ describe("stadeum/code on strut", { timeout: 300_000 }, () => {
     assert.match(read("pr"), new RegExp(`"head":"${esc(branch)}"`));
   });
 
+  it("shows what each environment runs, read as the person: an image's tag from its registry, a branch and the newest release through strut", async () => {
+    // team/secret ships by releases: v1.0.0, then the pre-release v1.1.0-rc.1
+    // (an annotated tag). team/other ships as a branch: trunk, and stable a commit behind.
+    const one = git(work, "rev-parse", "HEAD");
+    git(work, "tag", "v1.0.0");
+    git(work, "commit", "--quiet", "--allow-empty", "-m", "a release candidate");
+    const two = git(work, "rev-parse", "HEAD");
+    git(work, "tag", "-a", "v1.1.0-rc.1", "-m", "a release candidate");
+    git(work, "push", "--quiet", join(root, "remotes", "team", "secret"), "trunk", "v1.0.0", "v1.1.0-rc.1");
+    git(work, "push", "--quiet", join(root, "remotes", "team", "other"), "trunk", `${one}:refs/heads/stable`);
+    // An image on a registry on this machine: latest built from two (a list
+    // of platforms, its version label a tag's name), stable from one (1.2.0).
+    const REVISION = "org.opencontainers.image.revision";
+    const reg = await serveRegistry({
+      "acme/app": {
+        latest: { platforms: true, labels: { [REVISION]: two, "org.opencontainers.image.version": "latest" }, created: "2026-12-06T10:00:00Z" },
+        stable: { labels: { [REVISION]: one, "org.opencontainers.image.version": "1.2.0" }, created: "2026-12-01T10:00:00Z" },
+        nolabel: { created: "2026-11-01T10:00:00Z" },
+      },
+    });
+    const IMAGE = `${reg.host}/acme/app`;
+    try {
+      await made(ada(), { name: "envs", repositories: [SECRET, OTHER_SECRET, CODE], create: true });
+      const ships = (config: Record<string, unknown>) => ada()("stadeum/code/ships", config);
+      assert.deepEqual((await ships({ repository: CODE, ships: "image", image: IMAGE })).result, { url: CODE, ships: "image", image: IMAGE });
+      assert.match((await ships({ repository: CODE, ships: "image", image: `${IMAGE}:stable` })).error ?? "", /without its tag/);
+      assert.deepEqual((await ships({ repository: SECRET, ships: "release" })).result, { url: SECRET, ships: "release" });
+      assert.deepEqual((await ships({ repository: OTHER_SECRET, ships: "branch" })).result, { url: OTHER_SECRET, ships: "branch" });
+      assert.match((await ships({ repository: "https://example.test/acme/none", ships: "branch" })).error ?? "", /is not one of the box's repositories/);
+
+      const env = (config: Record<string, unknown>) => ada()("stadeum/code/environment", config);
+      assert.deepEqual((await env({ name: "Staging", workspace: "envs", tag: "latest", branch: "trunk", prerelease: true })).result, { environment: "staging", created: true, workspaces: ["envs"] });
+      assert.deepEqual((await env({ name: "prod", workspace: "envs", tag: "stable", branch: "stable" })).result, { environment: "prod", created: true, workspaces: ["envs"] });
+      assert.deepEqual((await env({ name: "qa", workspace: "envs", tag: "nolabel", branch: "nothere" })).result, { environment: "qa", created: true, workspaces: ["envs"] });
+      assert.match((await env({ name: "q-a", workspace: "envs" })).error ?? "", /keys the two names alike/);
+      assert.match((await env({ name: "prod", workspace: "nothing" })).error ?? "", /there is no workspace nothing/);
+      const nobody = await run("env-nobody", "stadeum/code/environment", { name: "x", workspace: "envs" });
+      assert.equal(nobody.status, "error");
+      assert.match(JSON.stringify(nobody.error), /this run is nobody's/);
+
+      const read = await ada()("stadeum/code/environments", { workspace: "envs" });
+      assert.equal(read.error, undefined, read.error);
+      assert.deepEqual(read.result.environments, [
+        { name: "staging", tag: "latest", branch: "trunk", prerelease: true, order: 0, workspaces: ["envs"] },
+        { name: "prod", tag: "stable", branch: "stable", order: 1, workspaces: ["envs"] },
+        { name: "qa", tag: "nolabel", branch: "nothere", order: 2, workspaces: ["envs"] },
+      ]);
+      assert.deepEqual(read.result.workspaces, [
+        {
+          name: "envs",
+          environments: ["staging", "prod", "qa"],
+          repositories: [
+            { url: OTHER_SECRET, name: "other", ships: "branch" },
+            { url: SECRET, name: "secret", ships: "release" },
+            { url: CODE, name: "strut-code", ships: "image", image: IMAGE },
+          ],
+        },
+      ]);
+      assert.deepEqual(read.result.cells, [
+        { repository: OTHER_SECRET, environment: "staging", address: `${OTHER_SECRET}@trunk`, commit: two },
+        { repository: OTHER_SECRET, environment: "prod", address: `${OTHER_SECRET}@stable`, commit: one },
+        { repository: OTHER_SECRET, environment: "qa", address: `${OTHER_SECRET}@nothere`, problem: "other has no branch nothere" },
+        { repository: SECRET, environment: "staging", address: SECRET, release: "v1.1.0-rc.1", version: "v1.1.0-rc.1", commit: two },
+        { repository: SECRET, environment: "prod", address: SECRET, release: "v1.0.0", version: "v1.0.0", commit: one },
+        { repository: SECRET, environment: "qa", address: SECRET, release: "v1.0.0", version: "v1.0.0", commit: one },
+        { repository: CODE, environment: "staging", address: `${IMAGE}:latest`, commit: two, built: "2026-12-06T10:00:00Z" },
+        { repository: CODE, environment: "prod", address: `${IMAGE}:stable`, commit: one, version: "1.2.0", built: "2026-12-01T10:00:00Z" },
+        {
+          repository: CODE,
+          environment: "qa",
+          address: `${IMAGE}:nolabel`,
+          built: "2026-11-01T10:00:00Z",
+          problem: `${IMAGE}:nolabel does not say which commit it was built from: its image has no ${REVISION} label`,
+        },
+      ]);
+      assert.ok(reg.seen.includes("/token"), "an anonymous pull token, where the registry's 401 said");
+      assert.ok(!reg.seen.some((p) => p.includes("0".repeat(64))), "linux/amd64's image of the list, not arm64's");
+      // The same as the job agent's tool, with no page: every workspace that uses one.
+      assert.deepEqual((await once("tool-environments", "stadeum/code/environments", {}, "ada")).cells, read.result.cells);
+      // The list says how each ships, and which environments a workspace uses.
+      const listed = await list();
+      assert.deepEqual(listed.workspaces.find((w) => w.name === "envs")?.environments, ["staging", "prod", "qa"]);
+      assert.equal(listed.workspaces.find((w) => w.name === "mine")?.environments, undefined, "none: most use none");
+      assert.deepEqual([(await repo(CODE)).ships, (await repo(CODE)).image], ["image", IMAGE]);
+
+      // One environment for the whole box: prod is one node, whichever workspaces use it.
+      assert.deepEqual((await env({ name: "prod", workspace: "mine" })).result, { environment: "prod", created: false, workspaces: ["envs", "mine"] });
+      assert.deepEqual((await env({ name: "prod", workspace: "mine", remove: true })).result, { environment: "prod", created: false, workspaces: ["envs"] });
+      assert.deepEqual((await env({ name: "qa", workspace: "envs", remove: true })).result, { environment: "qa", created: false, workspaces: [], deleted: true });
+      // Changed for every workspace that uses it: prod's tag cleared.
+      assert.deepEqual((await env({ name: "prod", tag: "" })).result, { environment: "prod", created: false, workspaces: ["envs"] });
+      const after = (await ada()("stadeum/code/environments", { workspace: "envs" })).result;
+      assert.deepEqual(after.environments.map((e: any) => [e.name, e.tag]), [["staging", "latest"], ["prod", undefined]]);
+      assert.equal(after.cells.find((c: any) => c.repository === CODE && c.environment === "prod").problem, "prod says no image tag");
+
+      // Deleting the workspace takes the environments only it used.
+      for (const url of [CODE, SECRET, OTHER_SECRET]) assert.deepEqual((await ships({ repository: url, ships: "none" })).result, { url });
+      assert.equal((await ada()("stadeum/code/delete", { workspace: "envs" })).result.deleted, "envs");
+      assert.deepEqual((await once("environment-nodes", "graph/find", { node_type: "Environment" })).nodes, [], "staging and prod went with it");
+    } finally {
+      await reg.close();
+    }
+  });
+
   it("never puts a token in a node, a run's output or an error", async () => {
     const said: string[] = [JSON.stringify(await list(true)), JSON.stringify(await once("repository-nodes", "graph/find", { node_type: "Repository" }))];
     for (const events of store.events.values()) said.push(JSON.stringify(events));
@@ -1185,6 +1431,6 @@ describe("stadeum/code on strut", { timeout: 300_000 }, () => {
     const gone = await once("code-change-page-after", "graph/graph-get", { node_type: "Concept", name: PAGE });
     assert.match(String(gone), /node not found: Concept "Code Change"/);
     const tools = (await strut.workspace.getWorkflow("job")).params.tools;
-    for (const t of ["stadeum/code/repositories", "stadeum/code/workspace", "git/push", "git/pull-request"]) assert.ok(!tools.includes(t), `${t} goes with the grant`);
+    for (const t of ["stadeum/code/repositories", "stadeum/code/workspace", "stadeum/code/environments", "stadeum/code/environment", "stadeum/code/ships", "git/push", "git/pull-request"]) assert.ok(!tools.includes(t), `${t} goes with the grant`);
   });
 });

@@ -1,5 +1,5 @@
 package: stadeum/code
-version: 0.10.6
+version: 0.11.0
 description: Your team's workspaces, sets of repos kept up to date, so agents can read and change your code.
 job:
   # Its own `repositories` and `workspace`: Jamie reads the box's workspaces
@@ -10,8 +10,10 @@ job:
   # the pull request with the step of the forge that serves the remote's host
   # (stakwork/strut#851). Neither asks first: the pull request opened on the
   # branch is the person's review, and a push waiting on a yes would end the
-  # turn before the pull request could be opened.
-  tools: [repositories, workspace, git/push, git/pull-request]
+  # turn before the pull request could be opened. `environments` reads what
+  # each environment runs; `environment` and `ships` set them up when a
+  # person asks, as that person, as `workspace` does.
+  tools: [repositories, workspace, environments, environment, ships, git/push, git/pull-request]
 schedules:
   - workflow: check
     trigger: { every: interval, minutes: 15 }

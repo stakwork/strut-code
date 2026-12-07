@@ -24,6 +24,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { chatAbout, JAMIE, lookForChat, type Found } from "./chat";
+import { Environments } from "./environments";
 import { foldersOn, ordered, readFolder, shown, type Folder, type Folders } from "./files";
 import { addressToAdd } from "./input";
 
@@ -54,6 +55,8 @@ interface Workspace {
   page?: { name: string; ref_id: string };
   /** What its Set up was told: "Additional information". */
   note?: string;
+  /** The environments it uses, by name: what each runs is read on its card. */
+  environments?: string[];
 }
 interface Reach {
   url: string;
@@ -350,6 +353,7 @@ export default function App() {
                 </div>
               );
             })}
+            <Environments workspace={w.name} uses={!!w.environments?.length} may={may} busy={busy} now={now} act={act} />
           </CardContent>
         </Card>
       ))}

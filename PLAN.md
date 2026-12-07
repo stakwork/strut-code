@@ -4,7 +4,8 @@
 > (stakwork/strut#1097, stakwork/strut-code#24, stakwork/strut#1098), and
 > Promote (items 5 and 6) is proposed.** Promote is an admin's (the owner,
 > 2026-12-07), which answers open question 5 (proposed), and every
-> promote workflow takes the same inputs (row 17, the owner's, 2026-12-07).
+> promote takes the same inputs, on any forge (row 17, the owner's,
+> 2026-12-07).
 > Item 4 went in on item 2's pull
 > request, not one of its own (the owner, 2026-12-06: *"you can 'stack' -
 > just keep on the same PR. No need for new prs for the same part of the
@@ -96,7 +97,7 @@ the rest, and which come first, the same day (*"Stories look right"*).
 | 14 | What is waiting | **The commits between two cells, read with git** by a new strut step, `git/compare`, on any git host. Each shows as its pull request's title (§2) | proposed: the owner's second story (2026-12-06: *"seeing quickly how far behind a repo is"*) |
 | 15 | Generic, or not here | **Reading needs only git, or a registry's standard API**: no GitHub, and no images for a repository read from a branch or its release tags. What belongs to one vendor is a package of its own (§5d). The one piece that is GitHub's is the workflow Promote runs (§5b) | owner (2026-12-06: *"i want this to be useful but only if its generic. If its too specific it should be in a separate package, not Code"*) |
 | 16 | Who may promote | **An admin of this server**: the button shows to an admin alone, and only an admin accepts Jamie's card. Strut already knows both: `AppRef.admin` on a page's call and `StepDef.approver: "admin"` on a proposal (§3, §4) | owner (2026-12-07: *"promote via UI (would be admin-only)"*); how strut lets the click run is proposed (open question 5) |
-| 17 | What a promote workflow takes | **One rule for every repository**: any workflow file, started on the default branch with `commit` (or `version` when the cell shows one) and, for an image, `channel`. Any other input has a default (§1) | owner (2026-12-07: *"Yes, add it"*) |
+| 17 | What a promote takes | **One rule for every repository, on any forge**: whatever the repository's CI runs to promote, named in `promote`, started on the default branch with `commit` (or `version` when the cell shows one) and, for an image, `channel`. Any other input has a default. On GitHub it is a workflow; another forge's comes from that forge's package (§1, §5b) | owner (2026-12-07: *"Yes, add it"*, then *"Yes, reword it"* so it is no one forge's) |
 
 ## 1. Environment, and how a repository ships
 
@@ -135,7 +136,7 @@ to the environments it uses, `Workspace -[DEPLOYS_TO]-> Environment`:
 | --- | --- |
 | `ships` | One of three words: `image`, `branch` or `release`. Absent: not shipped (sphinx-rs, Peel), and its row says so |
 | `image` | The image's address with no tag, when `ships` is `image`: `ghcr.io/stakwork/strut`, `sphinxlightning/sphinx-voice` |
-| `promote` | The workflow in the repository that moves an environment, by its file name: `promote-image.yml`. It takes what the rule below says. Absent: no Promote (§3) |
+| `promote` | What the repository's CI runs to move an environment: on GitHub, a workflow's file name, `promote-image.yml`. It takes what the rule below says, on any forge. Absent: no Promote (§3) |
 
 The three are kinds of source, not node types: the values of a string
 field, each a rule this package reads a cell by (§2). A kind a package
@@ -184,28 +185,36 @@ nine repositories ships:
 - sphinx-voice's and mothership's `latest` is their newest release, not
   their main: they publish on a release.
 
-**What a promote workflow takes** (the owner, 2026-12-07: *"Yes, add
-it"*). `promote` names any workflow file; it is not one with a set name.
-What it must take is one rule for every repository, so Code never guesses
-a workflow's inputs:
+**What a promote takes** (the owner, 2026-12-07: *"Yes, add it"*, and
+that it belong to no one forge: *"Yes, reword it"*). A promote is what the
+repository's own CI runs to move an environment, started by Code on the
+repository's default branch, as the admin who pressed Promote. `promote`
+names it; there is no set name. On any forge it takes the same inputs, so
+Code never guesses them:
 
-- A `workflow_dispatch` trigger, in a repository on GitHub (§5b). Code
-  starts it on the repository's default branch, as the admin who pressed
-  Promote.
 - **`commit`**: the full sha the environment on the left runs. **Or
   `version`**, when that cell shows one (an image's
   `org.opencontainers.image.version`, §2), as the cell shows it
-  (`v0.5.3`, `0.43`). Code sends one of the two, never both: GitHub
-  refuses an input a workflow does not declare (HTTP 422).
+  (`v0.5.3`, `0.43`). Code sends one of the two, never both.
 - **`channel`**: the tag of the environment it moves (`stable`), for a
-  repository that ships as an image. A branch's workflow gets `commit`
+  repository that ships as an image. A branch's promote gets `commit`
   alone and moves its own branch.
-- Any other input it declares has a default.
+- Any other input it takes has a default.
 
-A workflow that does not fit fails on GitHub's 422, and the list shows
-that error beside the button. Jamie, setting a workspace up, reads a
-workflow's inputs and sets `promote` only on one that fits, and otherwise
-says what it lacks. Every one of ours fits today:
+How a forge starts one is that forge's own:
+
+| Forge | `promote` names | The inputs go as | Started by |
+| --- | --- | --- | --- |
+| GitHub | a workflow file with a `workflow_dispatch` trigger: `promote-image.yml` | the workflow's inputs | strut's `github/dispatch-workflow` (item 6) |
+| Another (GitLab, …) | what that forge's package says | its own: on GitLab, a pipeline's variables | that forge's package (§5b) |
+
+GitHub refuses an input a workflow does not declare (HTTP 422), which is
+one reason Code never sends both `commit` and `version`. A promote that
+does not fit fails on its forge's refusal, and the list shows that error
+beside the button. Jamie, setting a workspace up, reads a promote's inputs
+(on GitHub, its workflow's `workflow_dispatch` inputs) and sets `promote`
+only on one that fits, and otherwise says what it lacks. Every one of ours
+is on GitHub and fits today:
 
 | Takes | Repositories |
 | --- | --- |
@@ -460,7 +469,12 @@ a. **When it moved, and back.** Telling a person when a pull request
    Jamie's pull request card.
 b. **Promote off GitHub.** `promote` runs a GitHub workflow, so a
    repository on another host shows no Promote. Another forge's CI would
-   come from a package for that forge, as §5d's sources do.
+   come from a package for that forge, as §5d's sources do, and take the
+   same inputs (§1): GitLab's would start a pipeline with them as its
+   variables. Code's `promote` step would pick the forge's step by the
+   repository's host, as `git/pull-request` picks a forge's pull request
+   step from what each package's `provides.git` names (strut's
+   src/git-hosts.ts), not by a second way of its own.
 c. **Where each environment runs:** the `Deployment` type, written by
    other packages (the last section).
 d. **Other sources from packages.** A Fly app, a Vercel project or an AWS
@@ -523,8 +537,8 @@ g. **A whole workspace at once.** One Promote for every repository with
    - `admin` on `repositories`' answer to a page's call, beside `may`;
    - Promote in the list, for an admin alone, and the list kept as the
      notes of what went;
-   - the rule for a promote workflow (§1): the inputs `promote` sends, the
-     line under the field, and GitHub's 422 shown beside the button;
+   - the rule for a promote (§1): the inputs `promote` sends, the line
+     under the field, and the forge's refusal shown beside the button;
    - the `Repositories` page (with the rule), the README, tests (a
      member's page call is refused, an admin's runs, the card has
      `approver: "admin"`, a cell with a version sends `version` and one

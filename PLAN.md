@@ -1,8 +1,9 @@
 # Environments: what each one runs
 
 > **Status (2026-12-06): item 1 of §6 is merged (stakwork/strut#1097), item 2
-> is built and in review (stakwork/strut-code#24), items 3 and 4 are being
-> built, and Promote (item 5) is proposed.** Item 4 goes on item 2's pull
+> is built and in review (stakwork/strut-code#24), items 3 and 4 are built
+> and in review (stakwork/strut#1098, and on stakwork/strut-code#24), and
+> Promote (item 5) is proposed.** Item 4 is on item 2's pull
 > request, not one of its own (the owner, 2026-12-06: *"you can 'stack' -
 > just keep on the same PR. No need for new prs for the same part of the
 > plan"*). The
@@ -82,7 +83,7 @@ the rest, and which come first, the same day (*"Stories look right"*).
 | 7 | Reading a branch or a release | **A new strut step, `git/remote-refs`**: a remote's branches and tags with their commits, as `git ls-remote` lists them, on any git host (§2) | proposed: a small strut change |
 | 8 | Read live or kept | **Read live**, when the app shows the table and when Jamie asks (open question 1) | proposed |
 | 9 | Promote | **A Promote in the list of what is waiting, and Jamie's card for the same act**: the repository's own promote workflow, run with what the environment on the left runs (§3, §4) | proposed: the owner asked *"where is promote button?"* (2026-12-06) |
-| 10 | "Is this pull request live?" | **`environments { commit }`** says, for each environment, whether it has that commit, on a new strut step, `git/compare` (§2, §4) | proposed: the owner (2026-12-06: *"The real UX is being able to ask Jamie if a PR is live on prod or staging"*) |
+| 10 | "Is this pull request live?" | **`environments { repository, commit }`** says, for each environment, whether it has that commit, on a new strut step, `git/compare` (§2, §4) | proposed: the owner (2026-12-06: *"The real UX is being able to ask Jamie if a PR is live on prod or staging"*) |
 | 11 | The table | **The workspace's own list of repositories, in words**: each cell names what its environment reads (`:latest`, `@main`) and says *Up to date* or how many pull requests wait for it. Pressing the count lists them (§3) | owner (2026-12-06): of the table of commits, *"it doesn't actually look that useful"*; of a drawing with lines and dots, *"not super intuitive yet"*; of this one, drawn, *"that screenshot is good ya"* |
 | 12 | What it answers first | **The six stories of the first build** (the stories, above). What a box really runs is later, with deployments | owner (2026-12-06: *"Stories look right"*) |
 | 13 | Its names | **No name is built in.** A workspace's environments are whatever a person names them, in their order, one or many. `main` is not one: the first is compared with the head of the repository's default branch, whatever it is called (§2) | owner (2026-12-06: *for us "main" is "staging"!*); what the first is compared with is proposed |
@@ -354,8 +355,11 @@ peel            Not shipped
 
 ## 4. Jamie
 
-- **`environments { workspace?, commit? }`** answers each workspace's
-  environments and every cell, read live. Item 2 built it without `commit`.
+- **`environments { workspace?, repository?, commit? }`** answers each
+  workspace's environments and its cells, read live. Each workspace has
+  its own cells, because where a cell stands depends on the cell on its
+  left, and each workspace uses its own environments. Item 2 built it
+  without `commit`.
   It is in `job.tools` and in the app's grants, so a job answers "what is
   in prod?"
   - With item 4 each cell also carries what waits for it (`waiting`: how
@@ -363,7 +367,10 @@ peel            Not shipped
     (`only`), through `git/compare`. So a job answers "what's waiting for
     prod?" with the pull requests of each repository, as the table lists
     them.
-  - With a `commit`, each cell also says whether it has it (`has`). So a
+  - With a `commit` and the `repository` it is in, each of that
+    repository's cells also says whether it has it (`has`), and the
+    answer says whether its default branch has it (merged). Only that
+    repository's remote is asked. So a
     job answers "is #1234 on prod?": it takes the pull request's merge
     commit from its forge (`stadeum/github/api`,
     `GET /repos/…/pulls/1234`, its `merge_commit_sha`), then asks. It says
@@ -389,7 +396,7 @@ peel            Not shipped
   `ships` and `image`, so another package reads them without requiring this one,
   as pods reads workspaces.
 
-"Did #1092 reach prod?" is `environments { commit }`. "What's waiting for
+"Did #1092 reach prod?" is `environments { repository, commit }`. "What's waiting for
 prod?" is each cell's `waiting`.
 
 ## 5. Later, each its own change
@@ -438,14 +445,15 @@ g. **A whole workspace at once.** One Promote for every repository with
    - the version bump.
 
    It needs item 1 on strut's `main`.
-3. **strut: `git/compare { repo, pairs }`.** Being built. What one commit
+3. **strut: `git/compare { repo, pairs }`.** Built, in review:
+   stakwork/strut#1098. What one commit
    has that another lacks, as a list and a count each way, for several
    pairs on one fetch, from the remote's commits fetched without their
    files into a cache of its own, as the run's person (`effect: read`).
    Includes a test, one that `git/checkout`'s cache is left whole, and a
    line in `docs/steps.md`.
 4. **This package, on item 2's pull request (stakwork/strut-code#24): what
-   is waiting.** Being built.
+   is waiting.** Built, in review.
    - each cell's `waiting` and `only` in `environments`, and `commit` with
      each cell's `has`;
    - the table as §3 draws it: cells that name what they read, *Up to

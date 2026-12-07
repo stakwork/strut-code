@@ -29,27 +29,39 @@ The question behind it: which pull requests got into prod.
 | 1 | Where it lives | **In this package**, beside workspaces and repositories, so a person tracks them in one place. Strut gains no seam for it | owner (2026-12-06: *"you want to track ones in one cohesive place right?"*) |
 | 2 | How it is stored | **A graph type, `Environment`** | owner (2026-12-06: *"This is a core thing that a software engineer deals with (repos, workspaces, environments)"*) |
 | 3 | What an environment is | **A name pointing at a version of each repository**: the image tag it runs, the branch it runs, and whether it takes pre-releases (§1) | proposed |
-| 4 | Choosing the source | **Per repository, the kind of source**: an image, its branches, its releases, or not shipped. A kind is a value of the repository's `ships` field, not a node type. The registry is in the image's address, as a forge is in a repository's (§1) | proposed: the owner asked for *"select your image source? (ghcr, dockerhub, etc)"*; releases are the owner's (2026-12-06) |
-| 5 | Reading an image tag | **This package's own step**, over the registry's API, which is the same on every registry. No GitHub API (§2) | proposed |
-| 6 | Reading a branch or a release | **A new strut step, `git/remote-refs`**: a remote's branches and tags with their commits, as `git ls-remote` lists them, on any git host (§2) | proposed: a small strut change |
-| 7 | Read live or kept | **Read live**, when the app shows the table and when Jamie asks (open question 1) | proposed |
-| 8 | Promote | **Unchanged for now**: `scripts/promote.sh`, or Jamie's card for `github/dispatch-workflow` (stakwork/strut#1092). A Promote in the table comes later (§5) | proposed |
+| 4 | One per name, or one per workspace | **One per name, for the whole box**, keyed by its name as a workspace is. Each workspace links to the ones it uses (§1) | owner (2026-12-06) |
+| 5 | Choosing the source | **Per repository, the kind of source**: an image, its branches, its releases, or not shipped. A kind is a value of the repository's `ships` field, not a node type. The registry is in the image's address, as a forge is in a repository's (§1) | proposed: the owner asked for *"select your image source? (ghcr, dockerhub, etc)"*; releases are the owner's (2026-12-06) |
+| 6 | Reading an image tag | **This package's own step**, over the registry's API, which is the same on every registry. No GitHub API (§2) | proposed |
+| 7 | Reading a branch or a release | **A new strut step, `git/remote-refs`**: a remote's branches and tags with their commits, as `git ls-remote` lists them, on any git host (§2) | proposed: a small strut change |
+| 8 | Read live or kept | **Read live**, when the app shows the table and when Jamie asks (open question 1) | proposed |
+| 9 | Promote | **Unchanged for now**: `scripts/promote.sh`, or Jamie's card for `github/dispatch-workflow` (stakwork/strut#1092). A Promote in the table comes later (§5) | proposed |
 
 ## 1. Environment, and how a repository ships
 
-**An environment** is one of a workspace's, linked by
-`Workspace -[DEPLOYS_TO]-> Environment`:
+**An environment** is one of the box's, keyed by its name as a workspace
+is: `prod` is one node, whichever workspaces use it. Each workspace links
+to the environments it uses, `Workspace -[DEPLOYS_TO]-> Environment`:
 
 | Field | Holds |
 | --- | --- |
-| `name` | The person's word for it: `staging`, `prod`. Unique within its workspace |
+| `name` | The person's word for it: `staging`, `prod`. Lowercase letters, digits, `.`, `_` and `-`, as a workspace's name is |
 | `tag` | The image tag it runs: `latest`, `stable` |
 | `branch` | The branch it runs, for a repository that ships as a branch: `main`, `stable` |
 | `prerelease` | Whether it runs a repository's newest pre-release, for one that ships by releases: true for staging, absent for prod |
 | `order` | Its column, left to right: the one closest to the code first |
 
-It is keyed by its workspace's `ref_id` and its name, so a workspace's
-rename keeps it. Deleting a workspace deletes its environments.
+- **One per name** (the owner's ruling, 2026-12-06). An environment's tag,
+  branch and pre-releases hold for every workspace that uses it, so `prod`
+  means one thing on the box, and a box in the later deployments section
+  follows one `prod`. A workspace that needs other tags uses another name
+  (`hive-prod`).
+- **Names that clean to the same key are one.** strut lowercases a key's
+  values and drops their punctuation, so `pre-prod` and `preprod` would be
+  one node, as two such workspace names are. Code refuses a new name that
+  cleans to one the box has, and says which.
+- **When it goes.** As a repository leaves the box when it is taken out of
+  its last workspace, an environment that no workspace uses any more is
+  deleted.
 
 **How a repository ships** is two new fields on `Repository`:
 
@@ -169,9 +181,11 @@ peel                              Not shipped
   commit on its forge, and how long ago it was built. It shows *same* when
   it matches the cell to its left, and its `problem` when it could not be
   read.
-- **Add environment** asks for a name, a tag and a branch (placeholders
-  `staging`, `latest`, `main`), with a **Pre-releases** box. An
-  environment's menu edits and removes it.
+- **Add environment** picks one of the box's environments, or makes a new
+  one with a name, a tag and a branch (placeholders `staging`, `latest`,
+  `main`) and a **Pre-releases** box.
+- An environment's menu edits it, for every workspace that uses it (it
+  says how many), and takes it out of this workspace.
 - A repository's row has **Ships as**: Image (with its address,
   placeholder `ghcr.io/acme/app`), Branches, Releases, or Not shipped.
 - The section appears once a workspace has an environment. Until then the
@@ -230,8 +244,8 @@ f. **Peel and sphinx-rs.** Peel ships through TestFlight and the App Store,
    - `graph/Environment.yaml`, `ships` and `image` on
      `graph/Repository.yaml`, and `DEPLOYS_TO` on `graph/Workspace.yaml`;
    - the readers for the three kinds, and the `environments` step;
-   - environments and how a repository ships in `workspace`, with
-     deletion alongside a workspace;
+   - environments and how a repository ships in `workspace`, and an
+     environment no workspace uses deleted with the last link to it;
    - the app's section;
    - the `Repositories` page and the README;
    - tests in `package.test.ts`, with a registry served on the runner (as
@@ -249,10 +263,8 @@ Both run in CI with no network beyond what `package.test.ts` reaches today.
    should `check` read them every 15 minutes and keep each one's commit and
    when it moved? Keeping them gives "moved 2 days ago" and a history, and
    needs a place for each cell.
-2. **The key.** Is an environment keyed by its workspace and its name
-   right, or is a name like `prod` one environment across every workspace?
-3. **The edge's name.** Is `DEPLOYS_TO` right?
-4. **Staging for packages.** Do staging boxes follow the packages at
+2. **The edge's name.** Is `DEPLOYS_TO` right?
+3. **Staging for packages.** Do staging boxes follow the packages at
    `@main`?
 
 ## Later: deployments, where an environment runs

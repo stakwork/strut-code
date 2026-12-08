@@ -1,8 +1,9 @@
 # Environments: what each one runs
 
-> **Status (2026-12-07): items 1 to 4 and 6 of §6 are built and merged
+> **Status (2026-12-08): items 1 to 4, 6 and 7 of §6 are built and merged
 > (stakwork/strut#1097, stakwork/strut-code#24, stakwork/strut#1098,
-> stakwork/strut#1119); items 5 and 7 (Promote) are proposed.** Promote is
+> stakwork/strut#1119, stakwork/strut#1121); item 5 (Promote) is built on
+> stakwork/strut-code#28.** Promote is
 > an admin's (the owner, 2026-12-07), which answers open question 5
 > (proposed); every promote workflow takes the same inputs, on any forge
 > (row 17); and a branch is promoted by moving it, as whoever presses the
@@ -457,8 +458,10 @@ peel            Not shipped
     `GET /repos/…/pulls/1234`, its `merge_commit_sha`), then asks. It says
     one of three things: it is on prod; it merged and waits on staging,
     with how many others; it has not merged.
-- **A new step, `promote { repository, environment }`**, is what the
-  button runs, as the admin, with their own token:
+- **A new step, `promote { workspace, repository, environment }`**, is
+  what the button runs, as the admin, with their own token. It takes the
+  workspace because which environment is on the left is the workspace's
+  (a workspace that uses prod alone compares it with the default branch):
   - **A branch**: `git/move-branch` (item 7) moves the environment's
     branch to the left cell's `commit`, from the commit the environment's
     cell read (§1, promoting a branch). Refused while the cell has
@@ -566,7 +569,7 @@ g. **A whole workspace at once.** One Promote for every repository with
 
    It needs item 3 on strut's `main`. With it, stories 1, 2, 5 and 6 are
    answered, and story 4 with item 2's steps.
-5. **This package, on item 4: Promote.**
+5. **This package, on item 4: Promote.** Built: stakwork/strut-code#28.
    - `promote` on `graph/Repository.yaml`, set beside `ships`, and the
      `promote` step, an admin's act (§4): `approver: "admin"`, in
      `job.tools` and `job.approve` for Jamie's card, and a page's call
@@ -586,8 +589,7 @@ g. **A whole workspace at once.** One Promote for every repository with
      refused with commits only it has, a cell with a version sends
      `version` and one without sends `commit`) and the version bump.
 
-   It waits on item 7 on strut's `main` (item 6 is there). With it, story
-   3 is answered.
+   Items 6 and 7 are on strut's `main`. With it, story 3 is answered.
 6. **strut: `github/dispatch-workflow` on an admin's click** (open
    question 5). Merged: stakwork/strut#1119.
    - It runs on a page's call (`pageCall`, with an `actor`) whose viewer
@@ -607,7 +609,7 @@ g. **A whole workspace at once.** One Promote for every repository with
      refused, a package step's call reads the token), and a line in
      `docs/steps.md`.
 7. **strut: `git/move-branch { repo, branch, to, from }`** (row 18, open
-   question 4).
+   question 4). Merged: stakwork/strut#1121.
    - It moves `branch` on the remote at `repo` (any git host) to the
      commit `to`, only from `from`, the commit the caller read
      (`git push --force-with-lease=refs/heads/<branch>:<from>`). A branch

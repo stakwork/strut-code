@@ -46,7 +46,7 @@ export type Ships = "image" | "branch" | "release";
 /** What `stadeum/code/environments { workspace }` answers. */
 export interface EnvRead {
   environments: BoxEnv[];
-  workspaces: Array<{ name: string; environments: string[]; repositories: Array<{ url: string; name: string; branch?: string; ships?: Ships; image?: string }>; cells: Cell[] }>;
+  workspaces: Array<{ name: string; environments: string[]; repositories: Array<{ url: string; name: string; branch?: string; ships?: Ships; image?: string; promote?: string }>; cells: Cell[] }>;
   /** Why no cell says what waits for it. */
   problem?: string;
 }
@@ -66,10 +66,16 @@ export interface Row {
   name: string;
   ships?: Ships;
   image?: string;
+  /** What its CI runs to promote it, for an image or releases. */
+  promote?: string;
   /** One for each environment, in its column: none for a repository that
    *  ships no way. */
   cells: Slot[];
 }
+
+/** Whether Promote can move it: a branch always, an image or releases with
+ *  a promote workflow. */
+export const promotes = (r: Pick<Row, "ships" | "promote">): boolean => r.ships === "branch" || (!!r.ships && !!r.promote);
 
 /** What a cell reads, as its first line names it: an image's tag
  *  (`:latest`), a branch (`@main`), or the release's tag. */
@@ -101,7 +107,7 @@ export function table(read: EnvRead | undefined, workspace: string): { environme
           return slot;
         })
       : [];
-    return { url: r.url, name: r.name, ...(r.ships ? { ships: r.ships } : {}), ...(r.image ? { image: r.image } : {}), cells };
+    return { url: r.url, name: r.name, ...(r.ships ? { ships: r.ships } : {}), ...(r.image ? { image: r.image } : {}), ...(r.promote ? { promote: r.promote } : {}), cells };
   });
   return { environments: envs, rows };
 }
@@ -157,6 +163,19 @@ export function ago(iso: string | undefined, now: number): string {
   const s = since(iso, now);
   return !s ? "" : s === "0 min" ? "just now" : `${s} ago`;
 }
+
+/** Whether a way of shipping takes a promote workflow: a branch needs none, Promote moves it. */
+export const takesPromote = (ships: Ships | "none") => ships === "image" || ships === "release";
+
+/** The `stadeum/code/ships` config a repository's settings send: Not
+ *  shipped clears it, an image keeps its address, and an image or releases
+ *  its promote workflow (empty clears it). */
+export const shipsConfig = (url: string, ships: Ships | "none", image: string, promote = "") => ({
+  repository: url,
+  ships,
+  ...(ships === "image" ? { image } : {}),
+  ...(takesPromote(ships) ? { promote } : {}),
+});
 
 /** How a repository ships, as its row says it. */
 export const shipsLabel = (s?: Ships) => (s === "image" ? "Image" : s === "branch" ? "Branches" : s === "release" ? "Releases" : "Not shipped");

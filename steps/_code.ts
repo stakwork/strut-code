@@ -55,6 +55,8 @@ export interface Ctx {
   principal?: string;
   /** Set when the run is a fire of an automation: `check`'s schedule. */
   automation?: { id: string };
+  /** Set on the run that applies an accepted proposal: a card's yes. */
+  proposal?: unknown;
   /** The run's own services: `http`, what an image's registry is asked with. */
   services?: { http?: Http };
 }
@@ -120,6 +122,9 @@ export interface Repo {
   ships?: Ships;
   /** The image's address with no tag, when it ships as an image. */
   image?: string;
+  /** What its CI runs to promote it, for an image or releases: on GitHub a
+   *  workflow's file name (`promote-image.yml`). */
+  promote?: string;
 }
 
 /** An environment, one of the box's. */
@@ -162,7 +167,7 @@ export interface List {
 const toRepo = (n: Found): Repo => {
   const p = n.properties;
   const r: Repo = { ref_id: n.ref_id, url: text(p["url"]) ?? "", name: text(p["name"]) ?? "" };
-  for (const k of ["branch", "head", "checked", "ingested", "problem", "image"] as const) {
+  for (const k of ["branch", "head", "checked", "ingested", "problem", "image", "promote"] as const) {
     const v = text(p[k]);
     if (v) r[k] = v;
   }
@@ -361,6 +366,25 @@ export function refusal(ctx: Ctx): string | undefined {
 }
 
 export const mayChange = (ctx: Ctx): boolean => refusal(ctx) === undefined;
+
+/**
+ * Why this call may not promote an environment, or none when it may.
+ * Promoting is an admin's act (PLAN.md row 16), two ways: the Code app's own
+ * page shown to an admin (`ctx.app.admin`), where the click is their yes, or
+ * an accepted proposal (Jamie's card), which only an admin accepts, since
+ * the step says `approver: "admin"`. Never another app's page, a preview, a
+ * workflow's step or an agent's own call. Strut's `git/move-branch` and
+ * `github/dispatch-workflow` hold to the same.
+ */
+export function promoteRefusal(ctx: Ctx): string | undefined {
+  if (!person(ctx)) return "promoting is a person's act, with their own token, and this run is nobody's";
+  if (ctx.proposal) return undefined;
+  const app = ctx.app;
+  if (!app) return "promoting is an admin's act: the Code app's Promote, or a card an admin accepts. Propose it; never promote on your own.";
+  if (app.name !== CODE_APP || app.version?.startsWith("preview-")) return `Promote is pressed in the Code app (${CODE_APP}), not from ${app.name === CODE_APP ? "a preview of it" : app.name}`;
+  if (app.admin !== true) return "only an admin of this server promotes";
+  return undefined;
+}
 
 export function requireMaker(ctx: Ctx): void {
   const why = refusal(ctx);

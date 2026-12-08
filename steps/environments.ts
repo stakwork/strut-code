@@ -40,7 +40,7 @@ export default defineStep({
     "and against the cell on its left in that workspace (the first: the head of the repository's default branch), `waiting`, what the left has that it lacks (the pull requests waiting for it), and `only`, what it has that the left lacks. Both 0: up to date. " +
     "Each lists at most `limit` changes, newest first, by their pull request's title and number, with `count` how many in all. " +
     "\"Is #1234 on prod?\": give the pull request's merge commit as `commit` and its `repository`; each of its cells says whether it `has` it, and `commit.has` whether its default branch has it (merged). " +
-    "Change environments with stadeum_code_environment, and how a repository ships with stadeum_code_ships.",
+    "Change environments with stadeum_code_environment, and how a repository ships with stadeum_code_ships. Promote one with stadeum_code_promote.",
   effect: "read",
   input: z.object({
     workspace: z.string().optional().describe("Only this workspace's (default every workspace that uses an environment)"),
@@ -63,7 +63,16 @@ export default defineStep({
       z.object({
         name: z.string(),
         environments: z.array(z.string()),
-        repositories: z.array(z.object({ url: z.string(), name: z.string(), branch: z.string().optional().describe("Its default branch"), ships: z.enum(SHIPS).optional(), image: z.string().optional() })),
+        repositories: z.array(
+          z.object({
+            url: z.string(),
+            name: z.string(),
+            branch: z.string().optional().describe("Its default branch"),
+            ships: z.enum(SHIPS).optional(),
+            image: z.string().optional(),
+            promote: z.string().optional().describe("What its CI runs to promote it, for an image or releases"),
+          }),
+        ),
         cells: z.array(cell),
       }),
     ),
@@ -94,7 +103,7 @@ export default defineStep({
         environments: w.environments,
         repositories: w.repositories.map((url) => {
           const r = repoOf.get(url);
-          return { url, name: r?.name ?? url, ...(r?.branch ? { branch: r.branch } : {}), ...(r?.ships ? { ships: r.ships } : {}), ...(r?.image ? { image: r.image } : {}) };
+          return { url, name: r?.name ?? url, ...(r?.branch ? { branch: r.branch } : {}), ...(r?.ships ? { ships: r.ships } : {}), ...(r?.image ? { image: r.image } : {}), ...(r?.promote ? { promote: r.promote } : {}) };
         }),
         cells: compared.workspaces[i]!.cells,
       })),

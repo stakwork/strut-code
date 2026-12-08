@@ -21,20 +21,21 @@ secret.
 | `concepts/Code Change.md` | The `Code Change` page, a kind of job under strut's `Job`: how a change to one of the box's repositories is made and how it ends (below) |
 | `concepts/Recent Workspaces.md` | The `Recent Workspaces` page, under strut's `Recent Work`: every agent turn opens with the box's workspaces and their repositories, the ones the person chatted about lately first (below) |
 | `concepts/Codebase.md` | The `Codebase` page, a root: short, and it stays as it is. Under it go a page for each workspace that has been baked, and later a page for each repository and each feature |
-| `apps/code/` | **Code**, every person's app, about making workspaces: a card for each, with its repositories, each with its branch and when it was last checked. The card's ⋯ menu opens the viewer's chat about it, its page once it is baked, and its files, such as its setup, once a package keeps some on it (`src/files.ts`). **New workspace** takes a name and repositories ticked from what the viewer's accounts reach (strut's `git/repositories`) or added by address. It and the suggested default's **Set up** take optional **Additional information**, and right after either the app opens Jamie in the chat about the new workspace (`src/chat.ts`). The same menu adds repositories, renames and deletes; a repository is taken out with its ×, and pressing its name opens its settings: how it ships, the first section of one dialog that later features add theirs to (`src/repository.tsx`). Opened with an address (`add`), it opens New workspace with it filled in (`src/input.ts`). A card has two tabs, **Repositories** (the list) and **Environments**, shown once it uses an environment or to a viewer who may add one. Environments is a table: its repositories down, its environments across, each cell what that environment reads (`:stable`, `@main`, a release's tag) and *Up to date* or how many pull requests wait for it; pressing the count lists them, with **Copy as notes**. The card's top line says what waits ("9 waiting for prod · 2 for staging"), and on the Environments tab **Edit environments** shows the controls that change them (`src/environments.tsx`, `src/cells.ts`) |
+| `apps/code/` | **Code**, every person's app, about making workspaces: a card for each, with its repositories, each with its branch and when it was last checked. The card's ⋯ menu opens the viewer's chat about it, its page once it is baked, and its files, such as its setup, once a package keeps some on it (`src/files.ts`). **New workspace** takes a name and repositories ticked from what the viewer's accounts reach (strut's `git/repositories`) or added by address. It and the suggested default's **Set up** take optional **Additional information**, and right after either the app opens Jamie in the chat about the new workspace (`src/chat.ts`). The same menu adds repositories, renames and deletes; a repository is taken out with its ×, and pressing its name opens its settings: how it ships, the first section of one dialog that later features add theirs to (`src/repository.tsx`). Opened with an address (`add`), it opens New workspace with it filled in (`src/input.ts`). A card has two tabs, **Repositories** (the list) and **Environments**, shown once it uses an environment or to a viewer who may add one. Environments is a table: its repositories down, its environments across, each cell what that environment reads (`:stable`, `@main`, a release's tag) and *Up to date* or how many pull requests wait for it; pressing the count lists them, with **Copy as notes**, and for an admin **Promote to prod** (the list then stays as what went). The card's top line says what waits ("9 waiting for prod · 2 for staging"), and on the Environments tab **Edit environments** shows the controls that change them (`src/environments.tsx`, `src/cells.ts`) |
 | `workflows/check.yaml` | Every 15 minutes (`schedules:` in `strut.yaml`): `heads`, then `ingest` on each repository whose head is not ingested. It writes no workspace |
 | `workflows/ingest.yaml` | Takes a repository in at its head. Today it only records the commit: a parser plugs in here, before `record` |
 | `steps/repositories.ts` | The job agent's tool and the app's read: the workspaces and their repositories, each workspace's page, and what the forges reach as the caller |
 | `steps/workspace.ts` | The job agent's tool and the app's New workspace and changes: make a workspace, or put repositories in one or take them out, as the caller |
 | `steps/rename.ts`, `delete.ts` | The app's Rename and Delete |
 | `steps/environments.ts` | What each environment runs, for each repository of a workspace, and what waits for it, read live: the job agent's tool and the app's table (below) |
-| `steps/environment.ts`, `ships.ts` | Add an environment to a workspace, change it or take it out; say how a repository ships: the app's and the job agent's, as the caller |
-| `steps/_environments.ts` | Reading a cell: an image's registry, a branch or the newest release; what waits for it, through strut's `git/compare`; and changing environments |
+| `steps/environment.ts`, `ships.ts` | Add an environment to a workspace, change it or take it out; say how a repository ships, and what promotes it: the app's and the job agent's, as the caller |
+| `steps/promote.ts` | Promote a repository in an environment to what the environment on its left runs: an admin's press in the app, or the job agent's card that only an admin accepts |
+| `steps/_environments.ts` | Reading a cell: an image's registry, a branch or the newest release; what waits for it, through strut's `git/compare`; changing environments; and promoting one |
 | `steps/default-workspace.ts` | The suggested default workspace's **Set up**, a person's press in the Code app |
 | `steps/recent.ts` | The `Recent Workspaces` page's read step, which strut runs as the person before each turn |
 | `steps/heads.ts` | `check`'s pass: strut's `git/remote-head` on each remote, four at a time, as the run's person |
 | `steps/record.ts` | `ingest`'s step: the head, recorded as ingested |
-| `strut.yaml` `job:` | The job agent's tools: `repositories`, `workspace`, `environments`, `environment` and `ships`, and strut's own `git/push` and `git/pull-request` |
+| `strut.yaml` `job:` | The job agent's tools: `repositories`, `workspace`, `environments`, `environment`, `ships` and `promote` (a card: `approve:`), and strut's own `git/push` and `git/pull-request` |
 | `steps/_code.ts` | What the steps share |
 
 How it holds together:
@@ -283,8 +284,8 @@ default branch, cannot force, and pushes only a working copy
 pushes as the job's person, with their own token for the repository's
 host. `git/pull-request` calls the pull-request step that the forge
 package serving the repository's host names on its `provides.git` entry
-(stakwork/strut#851), as the same person. Neither asks first (no
-`approve:`): the pull request opened on the branch is the person's
+(stakwork/strut#851), as the same person. Neither asks first (not in
+`approve:`, where only `promote` is): the pull request opened on the branch is the person's
 review, and a push waiting on their yes would end the turn before the
 pull request could be opened. This package names no forge.
 
@@ -334,12 +335,49 @@ request's merge commit: each of that repository's cells says whether it
 commit belongs to one repository, so only its remote is asked.
 
 On a strut without `git/compare`, every cell still reads, and the answer's
-`problem` says what is missing. The plan is `PLAN.md`
-(stakwork/strut-code#23); Promote, and where each environment runs (the
-boxes on each tag), come later.
+`problem` says what is missing.
+
+**Promote.** `promote { workspace, repository, environment }` moves one
+repository in one environment to what the environment on its left runs
+in that workspace (the first: the head of the default branch). It is an
+admin's act: the Code app's **Promote to prod**, in the list of what
+waits, shown to an admin alone (`repositories` says `admin` beside
+`may`), or the job agent's call, which is a card (`approve:`) that only an
+admin of the server accepts (`approver: "admin"`). Another app's page, a
+preview, a workflow's step and an agent's own call are refused. It runs
+as the person who pressed or accepted it, with their own token.
+
+- **A branch** is moved with git by strut's `git/move-branch`
+  (stakwork/strut#1121), on any git host, only from the commit its cell
+  read, so a branch moved since is refused, not overwritten. It is
+  refused while the environment has commits only it has ("1 only on
+  prod: merge it into main first"): moving would drop them. On GitHub a
+  move across a change to the workflows needs a token that may change
+  them (a GitHub App's Workflows permission).
+- **An image or releases** runs the repository's `promote` workflow on
+  its default branch through strut's `github/dispatch-workflow`
+  (stakwork/strut#1119), GitHub only for now. It takes the same inputs on
+  any forge: `version` when the cell on the left shows one (an image's
+  version label, a release's tag), else `commit`, the full sha, and for
+  an image `channel`, the environment's tag; any other input has a
+  default. `ships { promote }` names it (`promote-image.yml`); a branch
+  needs none.
+
+Promote reads no checks: the list of what goes is what a person looks at
+before pressing. The plan is `PLAN.md` (stakwork/strut-code#23); where
+each environment runs (the boxes on each tag) comes later.
 
 ## Versions
 
+- **0.12.0** Promote: `promote` on `Repository` (set with `ships`, for an
+  image or releases), the `promote` step, an admin's act (the Code app's
+  **Promote to prod** in the list of what waits, or the job agent's card,
+  which only an admin accepts), `admin` on `repositories`' answer to a
+  page, and the settings' **Promote workflow** field. A branch is moved
+  with strut's `git/move-branch` (stakwork/strut#1121), an image's or a
+  release's workflow started with `github/dispatch-workflow` on an
+  admin's click (stakwork/strut#1119). **Do not promote 0.12.0 to `stable`
+  until strut's `stable` has both.**
 - **0.11.1** The Code app's card has two tabs, **Repositories** (the list
   as before 0.11.0) and **Environments** (0.11.0's table), so a workspace
   with an environment keeps its list. What waits stays on the card's top

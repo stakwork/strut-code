@@ -1,5 +1,5 @@
 package: stadeum/code
-version: 0.11.1
+version: 0.12.0
 description: Your team's workspaces, sets of repos kept up to date, so agents can read and change your code.
 job:
   # Its own `repositories` and `workspace`: Jamie reads the box's workspaces
@@ -13,8 +13,11 @@ job:
   # turn before the pull request could be opened. `environments` reads what
   # each environment runs and what waits for it (with a `commit`, whether
   # each has it); `environment` and `ships` set them up when a
-  # person asks, as that person, as `workspace` does.
-  tools: [repositories, workspace, environments, environment, ships, git/push, git/pull-request]
+  # person asks, as that person, as `workspace` does. `promote` asks first:
+  # Jamie's call is a card, which only an admin accepts (the step's
+  # `approver: "admin"`), and a job never promotes on its own.
+  tools: [repositories, workspace, environments, environment, ships, promote, git/push, git/pull-request]
+  approve: [promote]
 schedules:
   - workflow: check
     trigger: { every: interval, minutes: 15 }

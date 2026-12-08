@@ -1,9 +1,11 @@
 // A workspace's environments, on its card: its repositories down, its
 // environments across, each cell what that environment reads and what waits
 // for it, read live (`stadeum/code/environments`). Pressing a count lists
-// what waits. Changed with `stadeum/code/environment`, as the viewer, behind
-// Edit environments; a repository's name opens its settings (./repository.tsx).
-import { Fragment, useState, type FormEvent } from "react";
+// what waits, and for an admin Promote (`stadeum/code/promote`), after which
+// the list stays as what went. Changed with `stadeum/code/environment`, as
+// the viewer, behind Edit environments; a repository's name opens its
+// settings (./repository.tsx).
+import { Fragment, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useHost, useStrutClient } from "@strut/kit";
 import { ChevronDown, MoreHorizontal, Plus, X } from "lucide-react";
@@ -25,10 +27,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ago, commitLink, countOf, envDetail, notes, shipsLabel, summary, table, versionOf, type Between, type BoxEnv, type EnvRead, type Row, type Slot } from "./cells";
+import { ago, commitLink, countOf, envDetail, notes, promotes, shipsLabel, summary, table, versionOf, type Between, type BoxEnv, type EnvRead, type Row, type Slot } from "./cells";
 
 const ENVIRONMENTS = "stadeum/code/environments";
 const ENVIRONMENT = "stadeum/code/environment";
+const PROMOTE = "stadeum/code/promote";
 /** The most changes a list shows: the step's own most. */
 const LISTED = 200;
 
@@ -102,6 +105,9 @@ export interface Repository {
 
 type Open = { kind: "add" } | { kind: "edit"; env: BoxEnv } | { kind: "take"; env: BoxEnv };
 type Listed = { url: string; environment: string; only: boolean };
+/** A cell promoted from here: the commit it goes to, what waited for it
+ *  (the notes of what went), when, and the workflow's run for an image. */
+type Promoted = { url: string; environment: string; to: string; list: Between; at: string; run?: string };
 
 export function Environments(props: {
   workspace: string;
@@ -109,6 +115,8 @@ export function Environments(props: {
   uses: string[];
   repositories: Repository[];
   may: boolean;
+  /** An admin here: Promote shows in a list of what waits. */
+  admin: boolean;
   busy: boolean;
   now: number;
   editing: boolean;
@@ -118,11 +126,15 @@ export function Environments(props: {
   /** Open a repository's settings. */
   settings?: (url: string) => void;
 }) {
-  const { workspace, uses, repositories, may, busy, now, editing, act, takeOut, settings } = props;
+  const { workspace, uses, repositories, may, admin, busy, now, editing, act, takeOut, settings } = props;
   const client = useStrutClient();
   const host = useHost();
   const [open, setOpen] = useState<Open>();
   const [listed, setListed] = useState<Listed>();
+  const [promoted, setPromoted] = useState<Promoted>();
+  /** The cell being promoted, and why the last press failed. */
+  const [pressing, setPressing] = useState(false);
+  const [refused, setRefused] = useState<string>();
   const read = useEnvironments(workspace, uses.length > 0 || open?.kind === "add", uses.length > 0);
   const close = () => setOpen(undefined);
   const done = async (change: () => Promise<unknown>) => {
@@ -149,7 +161,25 @@ export function Environments(props: {
   const byUrl = new Map(repositories.map((r) => [r.url, r]));
   // The last column takes the width the others leave, and a row's × while editing.
   const columns = environments.length + 2;
-  const toggle = (l: Listed) => setListed((was) => (was && was.url === l.url && was.environment === l.environment && was.only === l.only ? undefined : l));
+  const toggle = (l: Listed) => {
+    setPromoted(undefined);
+    setRefused(undefined);
+    setListed((was) => (was && was.url === l.url && was.environment === l.environment && was.only === l.only ? undefined : l));
+  };
+  const promote = async (url: string, environment: string, list: Between) => {
+    setPressing(true);
+    setRefused(undefined);
+    try {
+      const out = await client.run<{ to: string; url?: string }>(PROMOTE, { workspace, repository: url, environment });
+      setListed(undefined);
+      setPromoted({ url, environment, to: out.to, list, at: new Date().toISOString(), ...(out.url ? { run: out.url } : {}) });
+      void read.refetch();
+    } catch (e) {
+      setRefused(message(e));
+    } finally {
+      setPressing(false);
+    }
+  };
 
   return (
     <div className="flex flex-col gap-1">
@@ -186,6 +216,8 @@ export function Environments(props: {
             const info = byUrl.get(r.url);
             const shown = listed?.url === r.url ? r.cells.find((s) => s.environment === listed.environment) : undefined;
             const list = shown && (listed!.only ? shown.cell?.only : shown.cell?.waiting);
+            const went = promoted?.url === r.url ? r.cells.find((s) => s.environment === promoted.environment) : undefined;
+            const arrived = !!went && went.cell?.commit === promoted!.to;
             return (
               <Fragment key={r.url}>
                 <TableRow className="hover:bg-transparent has-aria-expanded:bg-transparent">
@@ -237,19 +269,57 @@ export function Environments(props: {
                     )}
                   </TableCell>
                 </TableRow>
-                {shown && list && (
+                {went && promoted ? (
                   <TableRow className="hover:bg-transparent">
                     <TableCell colSpan={columns} className="px-0 pt-0 pb-3 whitespace-normal">
                       <List
-                        title={listed!.only ? `Only on ${shown.environment}` : `Waiting for ${shown.environment}`}
-                        move={!listed!.only && shown.left && shown.reads ? `${shown.left} → ${shown.reads}` : undefined}
-                        list={list}
+                        title={arrived ? `Went to ${went.environment} ${ago(promoted.at, now)}` : `Waiting for ${went.environment}`}
+                        move={went.left && went.reads ? `${went.left} → ${went.reads}` : undefined}
+                        list={promoted.list}
                         now={now}
+                        action={
+                          arrived ? undefined : (
+                            <>
+                              {promoted.run && (
+                                <Button variant="link" size="sm" onClick={() => void host.openLink(promoted.run!)}>
+                                  The run
+                                </Button>
+                              )}
+                              <Button size="sm" disabled>
+                                Promoting…
+                              </Button>
+                            </>
+                          )
+                        }
                         open={(commit) => void host.openLink(commitLink(r.url, commit))}
-                        onClose={() => setListed(undefined)}
+                        onClose={() => setPromoted(undefined)}
                       />
                     </TableCell>
                   </TableRow>
+                ) : (
+                  shown &&
+                  list && (
+                    <TableRow className="hover:bg-transparent">
+                      <TableCell colSpan={columns} className="px-0 pt-0 pb-3 whitespace-normal">
+                        <List
+                          title={listed!.only ? `Only on ${shown.environment}` : `Waiting for ${shown.environment}`}
+                          move={!listed!.only && shown.left && shown.reads ? `${shown.left} → ${shown.reads}` : undefined}
+                          list={list}
+                          now={now}
+                          action={
+                            admin && promotes(r) && !listed!.only && list.count > 0 ? (
+                              <Button size="sm" disabled={busy || pressing} onClick={() => void promote(r.url, shown.environment, list)}>
+                                {pressing ? "Promoting…" : `Promote to ${shown.environment}`}
+                              </Button>
+                            ) : undefined
+                          }
+                          refused={refused}
+                          open={(commit) => void host.openLink(commitLink(r.url, commit))}
+                          onClose={() => setListed(undefined)}
+                        />
+                      </TableCell>
+                    </TableRow>
+                  )
                 )}
               </Fragment>
             );
@@ -339,9 +409,10 @@ function Place(props: { slot: Slot; row: Row; now: number; listed?: Listed; onLi
 }
 
 /** What waits for a cell, or is only on it, under its row: a line for each,
- *  each opening its commit on its forge, and Copy as notes. */
-function List(props: { title: string; move?: string; list: Between; now: number; open: (commit: string) => void; onClose: () => void }) {
-  const { title, move, list, now, open, onClose } = props;
+ *  each opening its commit on its forge, Copy as notes, and an admin's
+ *  Promote (`action`) with why it was refused. */
+function List(props: { title: string; move?: string; list: Between; now: number; action?: ReactNode; refused?: string; open: (commit: string) => void; onClose: () => void }) {
+  const { title, move, list, now, action, refused, open, onClose } = props;
   const [copied, setCopied] = useState<boolean>();
   const more = list.count - list.changes.length;
   return (
@@ -356,11 +427,13 @@ function List(props: { title: string; move?: string; list: Between; now: number;
           <Button variant="outline" size="sm" onClick={() => void copyText(notes(list)).then(setCopied)}>
             {copied === undefined ? "Copy as notes" : copied ? "Copied" : "Can't copy here"}
           </Button>
+          {action}
           <Button variant="ghost" size="icon" aria-label="Close" onClick={onClose}>
             <X className="size-4" />
           </Button>
         </div>
       </div>
+      {refused && <p className="text-xs whitespace-normal text-destructive">{refused}</p>}
       <ul className="flex flex-col">
         {list.changes.map((c) => (
           <li key={c.commit} className="border-t">

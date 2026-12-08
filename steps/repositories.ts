@@ -1,5 +1,5 @@
 import { z, defineStep } from "strut";
-import { asCtx, mayChange, reach, readList, SHIPS, suggestion, view } from "./_code.js";
+import { asCtx, mayChange, promoteRefusal, reach, readList, SHIPS, suggestion, view } from "./_code.js";
 
 export default defineStep({
   type: "stadeum/code/repositories",
@@ -9,7 +9,7 @@ export default defineStep({
     "the Concept `<name> workspace`, a diagram of its systems and how they connect, the system in words and how to run it; " +
     "its `note`, what the person who set it up wrote for its setup; and the `environments` it uses (what each runs: stadeum_code_environments). " +
     "Each repository the box holds: its https `url`, `name`, default `branch`, the `head` commit last seen on it, when it was `checked`, the commit last `ingested`, " +
-    "a `problem` when its last check failed, how it `ships` to an environment (and its `image`), and the `workspaces` it is in. " +
+    "a `problem` when its last check failed, how it `ships` to an environment (its `image`, and the workflow that `promote`s it), and the `workspaces` it is in. " +
     "`reachable`: every repository the forges' tokens reach as you (strut's git/repositories), whether or not the box holds it, each with its `url`, `name`, " +
     "whether it is `private`, when it was `pushed` and its `description`; `hosts` says which forges were asked, and why one reached nothing. " +
     "While the box has no workspace, `suggested` is the default one from what you reach, written only when a person presses Set up in the Code app. " +
@@ -30,6 +30,7 @@ export default defineStep({
         problem: z.string().optional(),
         ships: z.enum(SHIPS).optional().describe("How it ships to an environment: image, branch or release"),
         image: z.string().optional().describe("Its image's address with no tag, when it ships as an image"),
+        promote: z.string().optional().describe("What its CI runs to promote it, for an image or releases: on GitHub a workflow's file name"),
         workspaces: z.array(z.string()),
       }),
     ),
@@ -62,6 +63,7 @@ export default defineStep({
       .optional()
       .describe("While the box has no workspace: the default one, suggested, from what the forges reach. Nothing is written until a person presses Set up"),
     may: z.boolean().optional().describe("On a page's call: whether this viewer may make and change workspaces here."),
+    admin: z.boolean().optional().describe("On a page's call: whether this viewer is an admin here, who may promote an environment."),
   }),
   async run(cfg, ctx) {
     const c = asCtx(ctx);
@@ -70,7 +72,7 @@ export default defineStep({
       ...view(list),
       ...(reached ? { reachable: reached.repositories, hosts: reached.hosts, ...(reached.problem ? { reach_problem: reached.problem } : {}) } : {}),
       ...(reached && suggestion(list, reached) ? { suggested: suggestion(list, reached) } : {}),
-      ...(c.app ? { may: mayChange(c) } : {}),
+      ...(c.app ? { may: mayChange(c), admin: promoteRefusal(c) === undefined } : {}),
     };
   },
 });

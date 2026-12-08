@@ -1,10 +1,12 @@
 # Environments: what each one runs
 
-> **Status (2026-12-07): items 1 to 4 of §6 are built and merged
-> (stakwork/strut#1097, stakwork/strut-code#24, stakwork/strut#1098), and
-> Promote (items 5 and 6) is proposed.** Promote is an admin's (the owner,
-> 2026-12-07), which answers open question 5 (proposed), and every
-> promote takes the same inputs, on any forge (row 17, the owner's,
+> **Status (2026-12-07): items 1 to 4 and 6 of §6 are built and merged
+> (stakwork/strut#1097, stakwork/strut-code#24, stakwork/strut#1098,
+> stakwork/strut#1119); items 5 and 7 (Promote) are proposed.** Promote is
+> an admin's (the owner, 2026-12-07), which answers open question 5
+> (proposed); every promote workflow takes the same inputs, on any forge
+> (row 17); and a branch is promoted by moving it, as whoever presses the
+> button, with no workflow (row 18, open question 4: the owner's, both
 > 2026-12-07).
 > Item 4 went in on item 2's pull
 > request, not one of its own (the owner, 2026-12-06: *"you can 'stack' -
@@ -15,7 +17,8 @@
 > and from the stories on against stakwork/strut-code#24 @b71f344 and
 > stakwork/strut `main` @ab6dfffa, and Promote's admin rule against
 > stakwork/strut-code `main` @54d9534 and stakwork/strut `main`
-> @e9950222. This file sits at
+> @e9950222, and moving a branch against stakwork/strut-code `main`
+> @efa02de and stakwork/strut `main` @6bdb84f4. This file sits at
 > the top of the repository, not in a `plans/` folder, because strut refuses
 > a package with a folder it does not know (`readPackage`,
 > src/packages/format.ts), as stakwork/pods keeps its `PLAN.md`.
@@ -89,15 +92,16 @@ the rest, and which come first, the same day (*"Stories look right"*).
 | 6 | Reading an image tag | **This package's own step**, over the registry's API, which is the same on every registry, so any one reads by its address: ghcr, Docker Hub, Harbor, the clouds'. No GitHub API (§2) | owner (2026-12-06): asked whether it should be a package of its own, no, as long as it is *"super generic (and we can add other ones like harbor later, right)"* |
 | 7 | Reading a branch or a release | **A new strut step, `git/remote-refs`**: a remote's branches and tags with their commits, as `git ls-remote` lists them, on any git host (§2) | proposed: a small strut change |
 | 8 | Read live or kept | **Read live**, when the app shows the table and when Jamie asks (open question 1) | proposed |
-| 9 | Promote | **A Promote in the list of what is waiting, and Jamie's card for the same act**, both an admin's (row 16): the repository's own promote workflow, run with what the environment on the left runs (§3, §4) | proposed: the owner asked *"where is promote button?"* (2026-12-06) |
+| 9 | Promote | **A Promote in the list of what is waiting, and Jamie's card for the same act**, both an admin's (row 16): it moves the environment to what the environment on the left runs, a branch by moving it (row 18), an image by the repository's own promote workflow (row 17) (§3, §4) | proposed: the owner asked *"where is promote button?"* (2026-12-06) |
 | 10 | "Is this pull request live?" | **`environments { repository, commit }`** says, for each environment, whether it has that commit, on a new strut step, `git/compare` (§2, §4) | proposed: the owner (2026-12-06: *"The real UX is being able to ask Jamie if a PR is live on prod or staging"*) |
 | 11 | The table | **The workspace's own list of repositories, in words**: each cell names what its environment reads (`:latest`, `@main`) and says *Up to date* or how many pull requests wait for it. Pressing the count lists them (§3) | owner (2026-12-06): of the table of commits, *"it doesn't actually look that useful"*; of a drawing with lines and dots, *"not super intuitive yet"*; of this one, drawn, *"that screenshot is good ya"* |
 | 12 | What it answers first | **The six stories of the first build** (the stories, above). What a box really runs is later, with deployments | owner (2026-12-06: *"Stories look right"*) |
 | 13 | Its names | **No name is built in.** A workspace's environments are whatever a person names them, in their order, one or many. `main` is not one: the first is compared with the head of the repository's default branch, whatever it is called (§2) | owner (2026-12-06: *for us "main" is "staging"!*); what the first is compared with is proposed |
 | 14 | What is waiting | **The commits between two cells, read with git** by a new strut step, `git/compare`, on any git host. Each shows as its pull request's title (§2) | proposed: the owner's second story (2026-12-06: *"seeing quickly how far behind a repo is"*) |
-| 15 | Generic, or not here | **Reading needs only git, or a registry's standard API**: no GitHub, and no images for a repository read from a branch or its release tags. What belongs to one vendor is a package of its own (§5d). The one piece that is GitHub's is the workflow Promote runs (§5b) | owner (2026-12-06: *"i want this to be useful but only if its generic. If its too specific it should be in a separate package, not Code"*) |
+| 15 | Generic, or not here | **Reading needs only git, or a registry's standard API**: no GitHub, and no images for a repository read from a branch or its release tags. What belongs to one vendor is a package of its own (§5d). The one piece that is GitHub's is the workflow Promote runs for an image (§5b); a branch is promoted with git alone (row 18) | owner (2026-12-06: *"i want this to be useful but only if its generic. If its too specific it should be in a separate package, not Code"*) |
 | 16 | Who may promote | **An admin of this server**: the button shows to an admin alone, and only an admin accepts Jamie's card. Strut already knows both: `AppRef.admin` on a page's call and `StepDef.approver: "admin"` on a proposal (§3, §4) | owner (2026-12-07: *"promote via UI (would be admin-only)"*); how strut lets the click run is proposed (open question 5) |
-| 17 | What a promote takes | **One rule for every repository, on any forge**: whatever the repository's CI runs to promote, named in `promote`, started on the default branch with `commit` (or `version` when the cell shows one) and, for an image, `channel`. Any other input has a default. On GitHub it is a workflow; another forge's comes from that forge's package (§1, §5b) | owner (2026-12-07: *"Yes, add it"*, then *"Yes, reword it"* so it is no one forge's) |
+| 17 | What a promote workflow takes | **One rule for every repository, on any forge**: whatever the repository's CI runs to promote an image (or a release), named in `promote`, started on the default branch with `commit` (or `version` when the cell shows one) and, for an image, `channel`. Any other input has a default. On GitHub it is a workflow; another forge's comes from that forge's package (§1, §5b). A branch has none (row 18) | owner (2026-12-07: *"Yes, add it"*, then *"Yes, reword it"* so it is no one forge's) |
+| 18 | Promoting a branch | **Promote moves the environment's branch itself**, to the commit the environment on its left runs, with git, as whoever presses the button: their own token. No workflow, and no `promote` to set. A new strut step, `git/move-branch` (§4, item 7). It answers open question 4 | owner (2026-12-07: *"lets do version 2 (whoever pushes the button uses their own token)"*; the Stadeum GitHub App *"has both Actions and Workflows"*, so a person's token may move a branch across a change to the workflows) |
 
 ## 1. Environment, and how a repository ships
 
@@ -136,7 +140,7 @@ to the environments it uses, `Workspace -[DEPLOYS_TO]-> Environment`:
 | --- | --- |
 | `ships` | One of three words: `image`, `branch` or `release`. Absent: not shipped (sphinx-rs, Peel), and its row says so |
 | `image` | The image's address with no tag, when `ships` is `image`: `ghcr.io/stakwork/strut`, `sphinxlightning/sphinx-voice` |
-| `promote` | What the repository's CI runs to move an environment: on GitHub, a workflow's file name, `promote-image.yml`. It takes what the rule below says, on any forge. Absent: no Promote (§3) |
+| `promote` | For an image (or a release): what the repository's CI runs to move an environment, on GitHub a workflow's file name, `promote-image.yml`. It takes what the rule below says, on any forge. Absent: no Promote (§3). A branch needs none: Promote moves it (row 18) |
 
 The three are kinds of source, not node types: the values of a string
 field, each a rule this package reads a cell by (§2). A kind a package
@@ -170,8 +174,7 @@ nine repositories ships:
 | sphinx-voice | `image`, `sphinxlightning/sphinx-voice` | `promote-image.yml` | `:latest` | `:stable` |
 | mothership | `image`, `ghcr.io/stakwork/mothership` | `promote-image.yml` | `:latest` | `:stable` |
 | sphinx (the daemon) | `image`, `ghcr.io/stakwork/sphinx-daemon` | `promote-daemon.yml` | `:latest` | `:stable` |
-| strut-code, strut-github, strut-canvas, strut-workers | `branch` | `promote.yml` | `@main` | `@stable` |
-| strut-pods | `branch` | (none yet) | `@main` | `@stable` |
+| strut-code, strut-github, strut-canvas, strut-workers, strut-pods | `branch` | (none: Promote moves `stable`) | `@main` | `@stable` |
 | sphinx-rs, Peel | (none) | | | |
 
 - staging is `{ tag: latest, branch: main, prerelease: true }`, and prod is
@@ -185,20 +188,44 @@ nine repositories ships:
 - sphinx-voice's and mothership's `latest` is their newest release, not
   their main: they publish on a release.
 
-**What a promote takes** (the owner, 2026-12-07: *"Yes, add it"*, and
-that it belong to no one forge: *"Yes, reword it"*). A promote is what the
-repository's own CI runs to move an environment, started by Code on the
-repository's default branch, as the admin who pressed Promote. `promote`
-names it; there is no set name. On any forge it takes the same inputs, so
-Code never guesses them:
+**Promoting a branch** (the owner, 2026-12-07, row 18, open question 4).
+A repository that ships as a branch runs no workflow: Promote moves the
+environment's branch (`stable`) to the commit the environment on its left
+runs, with git, as whoever pressed the button, with their own token,
+through a new strut step, `git/move-branch` (§4, item 7).
+
+- It works on any git host the box has a token for, not GitHub's alone
+  (§5b).
+- A move across a change to the repository's workflows needs a token
+  allowed to change them: on GitHub, an App's Workflows permission or a
+  token's `workflow` scope. The Stadeum GitHub App has it (the owner,
+  2026-12-07). A workflow's own token never does, so a workflow could not
+  promote such a commit: strut-workers' promote failed so on 2026-12-01
+  (its run 46756826556: *"refusing to allow a GitHub App to create or
+  update workflow … without `workflows` permission"*).
+- It moves the branch only from the commit the cell read (git's
+  `--force-with-lease`), so a branch someone moved since is refused, not
+  overwritten.
+- While the environment has commits only it has (story 6, a fix that went
+  straight to prod), Promote is refused and the list says why: "1 only on
+  prod: merge it into main first". Moving would drop them. (Proposed.)
+- Our package repositories' `promote.yml` and stadeum's
+  `scripts/promote.sh` stay, for a person at a terminal. Code runs
+  neither.
+
+**What a promote workflow takes** (the owner, 2026-12-07: *"Yes, add
+it"*, and that it belong to no one forge: *"Yes, reword it"*). For an
+image (or a release), a promote is what the repository's own CI runs to
+move an environment, started by Code on the repository's default branch,
+as the admin who pressed Promote. `promote` names it; there is no set
+name. On any forge it takes the same inputs, so Code never guesses them:
 
 - **`commit`**: the full sha the environment on the left runs. **Or
   `version`**, when that cell shows one (an image's
   `org.opencontainers.image.version`, §2), as the cell shows it
   (`v0.5.3`, `0.43`). Code sends one of the two, never both.
 - **`channel`**: the tag of the environment it moves (`stable`), for a
-  repository that ships as an image. A branch's promote gets `commit`
-  alone and moves its own branch.
+  repository that ships as an image.
 - Any other input it takes has a default.
 
 How a forge starts one is that forge's own:
@@ -213,14 +240,13 @@ one reason Code never sends both `commit` and `version`. A promote that
 does not fit fails on its forge's refusal, and the list shows that error
 beside the button. Jamie, setting a workspace up, reads a promote's inputs
 (on GitHub, its workflow's `workflow_dispatch` inputs) and sets `promote`
-only on one that fits, and otherwise says what it lacks. Every one of ours
-is on GitHub and fits today:
+only on one that fits, and otherwise says what it lacks. Every image of
+ours is on GitHub and fits today:
 
 | Takes | Repositories |
 | --- | --- |
 | `version`, `channel` | sphinx-voice, mothership (their cells show a version) |
 | `commit`, `channel` | strut, stadeum, sphinx (the daemon) |
-| `commit` | strut-code, strut-github, strut-canvas, strut-workers |
 
 ## 2. Reading a cell
 
@@ -378,15 +404,16 @@ peel            Not shipped
   and when it merged, linked to its commit. `:latest → :stable` says what
   Promote moves. **Copy as notes** copies the list as text.
 - **Promote is in that list, never on the row**, so a person sees what
-  goes before pressing it. It shows when the repository has a `promote`
-  and the viewer is an admin of this server (`repositories` says so on a
-  page's call, `admin` beside `may`, from strut's `ctx.app.admin`; the kit
-  does not tell a page). A member sees the list and Copy as notes, with no
-  button. It moves the environment to what the one on its left runs, with the
-  `promote` step (§4; open question 5). The button then reads "Promoting…"
-  beside a link to the workflow's run. Once the cell reads the new commit
-  it says *Up to date*, and the list stays open as "Went to prod just now",
-  the notes of what went, until it is closed.
+  goes before pressing it. It shows when the repository ships as a branch
+  or has a `promote`, and the viewer is an admin of this server
+  (`repositories` says so on a page's call, `admin` beside `may`, from
+  strut's `ctx.app.admin`; the kit does not tell a page). A member sees the
+  list and Copy as notes, with no button. It moves the environment to what
+  the one on its left runs, with the `promote` step (§4; open question 5).
+  A branch moves at once (§1, promoting a branch); for an image the button
+  reads "Promoting…" beside a link to the workflow's run. Once the cell
+  reads the new commit it says *Up to date*, and the list stays open as
+  "Went to prod just now", the notes of what went, until it is closed.
 - **Changing them is behind one link, Edit environments**, at the card's
   top right, as the drawing the owner approved has it, so the table itself
   only reads. It opens what item 2 built: **Add environment** picks one of
@@ -395,9 +422,10 @@ peel            Not shipped
   box. An environment is edited for every workspace that uses it (it says
   which) and taken out of this workspace. A repository has **Ships as**:
   Image (with its address, placeholder `ghcr.io/acme/app`), Branches,
-  Releases, or Not shipped, and with Promote the workflow that promotes it
-  (placeholder `promote.yml`), with one line under it: *Takes `commit` or
-  `version`, and `channel`* (the rule, §1).
+  Releases, or Not shipped, and for an image or releases, with Promote the
+  workflow that promotes it (placeholder `promote.yml`), with one line
+  under it: *Takes `commit` or `version`, and `channel`* (the rule, §1).
+  Branches has no such field: Promote moves the branch.
 - The columns appear once a workspace has an environment. Until then the
   card shows only **Add environment**.
 - Anyone changes them, each as themselves, only in the Code app: the rule
@@ -428,12 +456,17 @@ peel            Not shipped
     one of three things: it is on prod; it merged and waits on staging,
     with how many others; it has not merged.
 - **A new step, `promote { repository, environment }`**, is what the
-  button runs. It runs the repository's `promote` workflow as the admin,
-  with `github/dispatch-workflow`, given what the rule says (§1, what a
-  promote workflow takes): the left cell's `version` when it shows one
-  (sphinx-voice, mothership), else its `commit`, and for an image the
-  environment's tag as `channel`. A repository that ships as a branch
-  gets the commit alone: its workflow moves its own `stable`, as ours do.
+  button runs, as the admin, with their own token:
+  - **A branch**: `git/move-branch` (item 7) moves the environment's
+    branch to the left cell's `commit`, from the commit the environment's
+    cell read (§1, promoting a branch). Refused while the cell has
+    commits only it has.
+  - **An image (or a release)**: the repository's `promote` workflow, with
+    `github/dispatch-workflow`, given what the rule says (§1, what a
+    promote workflow takes): the left cell's `version` when it shows one
+    (sphinx-voice, mothership), else its `commit`, and for an image the
+    environment's tag as `channel`.
+
   Promoting is an admin's act (row 16), and it runs two ways:
   - **From the app's button**: a page's call, refused unless it is the
     Code app's own page (not a preview, not another app), shown to an
@@ -467,8 +500,10 @@ a. **When it moved, and back.** Telling a person when a pull request
    environment back to what it ran before (stories 9 and 10). Each needs a
    cell kept as it moves (open question 1). With them, environments on
    Jamie's pull request card.
-b. **Promote off GitHub.** `promote` runs a GitHub workflow, so a
-   repository on another host shows no Promote. Another forge's CI would
+b. **Promote off GitHub.** A branch promotes on any git host the box has
+   a token for (`git/move-branch`). An image's `promote` runs a GitHub
+   workflow, so an image whose repository is on another host shows no
+   Promote. Another forge's CI would
    come from a package for that forge, as §5d's sources do, and take the
    same inputs (§1): GitLab's would start a pipeline with them as its
    variables. Code's `promote` step would pick the forge's step by the
@@ -537,19 +572,22 @@ g. **A whole workspace at once.** One Promote for every repository with
    - `admin` on `repositories`' answer to a page's call, beside `may`;
    - Promote in the list, for an admin alone, and the list kept as the
      notes of what went;
-   - the rule for a promote (§1): the inputs `promote` sends, the line
-     under the field, and the forge's refusal shown beside the button;
+   - a branch moved with `git/move-branch` from the commit its cell read,
+     refused while the cell has commits only it has (§1, promoting a
+     branch);
+   - for an image, the rule for a promote workflow (§1): the inputs
+     `promote` sends, the line under the field, and the forge's refusal
+     shown beside the button;
    - the `Repositories` page (with the rule), the README, tests (a
      member's page call is refused, an admin's runs, the card has
-     `approver: "admin"`, a cell with a version sends `version` and one
-     without sends `commit`) and the version bump.
+     `approver: "admin"`, a branch moves from what its cell read and is
+     refused with commits only it has, a cell with a version sends
+     `version` and one without sends `commit`) and the version bump.
 
-   It waits on open question 4, and on item 6 on strut's `main`: the
-   button for the click, and both ways for the token (Jamie's card too
-   calls `github/dispatch-workflow` from this package's step). With it,
-   story 3 is answered.
+   It waits on item 7 on strut's `main` (item 6 is there). With it, story
+   3 is answered.
 6. **strut: `github/dispatch-workflow` on an admin's click** (open
-   question 5).
+   question 5). Merged: stakwork/strut#1119.
    - It runs on a page's call (`pageCall`, with an `actor`) whose viewer
      is an admin (`ctx.app.admin`), beside an accepted proposal, as
      `github/merge-pr` runs on a first-party page's. Never a preview's
@@ -565,6 +603,29 @@ g. **A whole workspace at once.** One Promote for every repository with
      src/packages/fence.ts). Code declares none.
    - A test (an admin's page call runs, a member's and a preview's are
      refused, a package step's call reads the token), and a line in
+     `docs/steps.md`.
+7. **strut: `git/move-branch { repo, branch, to, from }`** (row 18, open
+   question 4).
+   - It moves `branch` on the remote at `repo` (any git host) to the
+     commit `to`, only from `from`, the commit the caller read
+     (`git push --force-with-lease=refs/heads/<branch>:<from>`). A branch
+     moved since is refused, not overwritten.
+   - `to` is one the remote already has: it is read into `git/compare`'s
+     commits-only cache, so the push sends the ref and no files. A commit
+     the remote lacks is refused.
+   - Never the remote's default branch, as `git/push` never pushes it.
+   - As the run's person, with the run's token for the repository's host
+     (`gitAuth`, as the git steps read theirs), so a package's step calls
+     it past its fence. On GitHub a move across a change to the workflows
+     needs that token to hold Workflows (the Stadeum App does), and
+     GitHub's refusal is said plainly otherwise.
+   - A person's act, as `github/dispatch-workflow` is: an accepted
+     proposal or an admin's click (`adminClick`, moved to a place both
+     steps share).
+   - Output `{ repo, branch, from, to }`. `effect: "write"`.
+   - Tests against a bare repository served on the runner, as
+     `git/remote-refs`' are (it moves, a stale `from` and the default
+     branch are refused, an agent's own call is refused), and a line in
      `docs/steps.md`.
 
 Each runs in CI with no network beyond what the tests reach today.
@@ -583,6 +644,11 @@ Each runs in CI with no network beyond what the tests reach today.
    workflows, which is why `scripts/promote.sh` moves canvas's and
    workers' `stable` with a person's token. Should Promote move a branch
    itself, as the person (`git/push`), instead of running its workflow?
+   **Ruled (the owner, 2026-12-07): yes**, *"whoever pushes the button
+   uses their own token"*, since the Stadeum GitHub App *"has both Actions
+   and Workflows"*. With a step of its own, `git/move-branch` (row 18,
+   item 7): `git/push` pushes a checkout to a new branch, not a ref to a
+   commit the remote has.
 5. **The button's yes.** `github/dispatch-workflow` runs only as a
    proposal a person accepted, and only an agent's tool call makes a
    proposal: an app's page cannot. A click is the person's act only in
@@ -606,6 +672,12 @@ Each runs in CI with no network beyond what the tests reach today.
    story 5 only for a workspace whose repositories all have one
    environment. Should a repository say what one environment reads for it,
    or leave one out?
+7. **A commit whose checks did not pass.** Our package repositories'
+   `promote.yml` refused a commit unless its `checks.yml` had passed.
+   Moving the branch itself (row 18) drops that guard: checks are a
+   forge's, not git's. Should the list show the commit's checks (a forge's
+   own step, as `github/pr-status` reads a pull request's), or is pressing
+   Promote after seeing the list enough?
 
 ## Later: deployments, where an environment runs
 

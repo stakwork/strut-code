@@ -22,6 +22,13 @@ grants:
   # environment runs and what waits for it; `environment` and `ships`
   # change them, as the viewer, behind Edit environments. `promote` is an
   # admin's Promote in the list of what waits: the step refuses anyone else.
-  steps: [stadeum/code/repositories, stadeum/code/workspace, stadeum/code/default-workspace, stadeum/code/rename, stadeum/code/delete, stadeum/code/environments, stadeum/code/environment, stadeum/code/ships, stadeum/code/promote, conversation/list, node/files]
+  # stadeum/code-graph's `indexes` and `settings`, when the box has that
+  # package, read and set a repository's code index and its descriptions in
+  # its settings (src/code-index.ts). Each is granted by a glob that names it
+  # alone: an install refuses a grant by full type of a step the box does not
+  # have, and code-graph is another package, so this one must install
+  # without it. On a box without it strut refuses the call, and the settings
+  # show no such section.
+  steps: [stadeum/code/repositories, stadeum/code/workspace, stadeum/code/default-workspace, stadeum/code/rename, stadeum/code/delete, stadeum/code/environments, stadeum/code/environment, stadeum/code/ships, stadeum/code/promote, conversation/list, node/files, "stadeum/code-graph/indexes*", "stadeum/code-graph/settings*"]
   sqlite: false
   automations: []

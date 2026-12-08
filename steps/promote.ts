@@ -10,7 +10,7 @@ export default defineStep({
   description:
     "Promote one repository in one environment to what the environment on its left runs (the first: the head of its default branch), as its workspaces order them; refused where they disagree. " +
     "One that ships as a branch has the environment's branch moved with git, as the person, from the commit it was read at, and is refused while the environment has commits only it has. " +
-    "One that ships as an image or by releases runs its promote workflow on its default branch, given `version` when the left shows one, else `commit`, and for an image `channel`, the environment's tag. " +
+    "One that ships as an image or by releases runs its promote workflow on its default branch, given `version` when the left shows one, else `commit`, and for an image `channel`, the environment's tag; never an image's first environment, whose tag moves on each publish. " +
     "An admin's act: the Code app's Promote, or a card only an admin of this server accepts. Read what waits first (stadeum_code_environments) and say it. " +
     "Answers the commit it ran (`from`) and the one it goes to (`to`); the `branch` moved, or the `workflow` started and its run's `url`.",
   effect: "write",

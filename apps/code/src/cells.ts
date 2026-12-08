@@ -73,9 +73,11 @@ export interface Row {
   cells: Slot[];
 }
 
-/** Whether Promote can move it: a branch always, an image or releases with
- *  a promote workflow. */
-export const promotes = (r: Pick<Row, "ships" | "promote">): boolean => r.ships === "branch" || (!!r.ships && !!r.promote);
+/** Whether Promote can move it in `environment`: a branch always, an image
+ *  or releases with a promote workflow, never an image's first environment
+ *  (its tag, `latest`, moves on each publish). */
+export const promotes = (r: Pick<Row, "ships" | "promote" | "cells">, environment: string): boolean =>
+  r.ships === "branch" || (!!r.ships && !!r.promote && !(r.ships === "image" && r.cells[0]?.environment === environment));
 
 /** What a cell reads, as its first line names it: an image's tag
  *  (`:latest`), a branch (`@main`), or the release's tag. */

@@ -1,14 +1,19 @@
 // One repository's settings, opened by pressing its name on either of a
 // workspace card's tabs: a section for each thing the box does with it. How
-// it ships (`stadeum/code/ships`, with the workflow that promotes it) is the first; what reads or describes the
-// repository later adds its own section here, not a dialog of its own.
+// it ships (`stadeum/code/ships`, with the workflow that promotes it) is the
+// first, saved with Save. Its code index (stadeum/code-graph, when the box
+// has it: ./code-index.ts) is the second, two switches that act at once.
 import { useState, type FormEvent } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useStrutClient } from "@strut/kit";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Switch } from "@/components/ui/switch";
 import { takesPromote, type Ships } from "./cells";
+import { changeIndex, describeLine, indexLine, readIndex, type IndexRead, type Line } from "./code-index";
 
 export const SHIPS = "stadeum/code/ships";
 
@@ -58,6 +63,7 @@ export function RepositoryDialog(props: { repository: Settings; busy: boolean; o
               </p>
             </section>
           )}
+          <CodeIndex url={repository.url} />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
@@ -69,5 +75,50 @@ export function RepositoryDialog(props: { repository: Settings; busy: boolean; o
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** The repository's code index: shown only on a box with stadeum/code-graph. */
+function CodeIndex({ url }: { url: string }) {
+  const client = useStrutClient();
+  const qc = useQueryClient();
+  const run = (type: string, config: Record<string, unknown>) => client.run(type, config);
+  const key = ["code", "index", url];
+  const read = useQuery({ queryKey: key, queryFn: () => readIndex(run, url), refetchInterval: (q: { state: { data?: IndexRead } }) => (q.state.data && "unsupported" in q.state.data ? false : 30_000) });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string>();
+  if (!read.data || "unsupported" in read.data) return null;
+  const { status, problem } = read.data;
+  const change = async (set: { index?: boolean; describe?: boolean }) => {
+    setSaving(true);
+    setError(undefined);
+    try {
+      const now: IndexRead = { status: await changeIndex(run, url, set), ...(problem ? { problem } : {}) };
+      qc.setQueryData(key, now);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <section className="flex flex-col gap-3 border-t pt-4">
+      <Toggle id="code-index" label="Index its code" checked={status.index} disabled={saving} onChange={(index) => void change({ index })} line={indexLine(status, problem)} />
+      <Toggle id="code-describe" label="Describe its code" checked={status.describe} disabled={saving || !status.index} onChange={(describe) => void change({ describe })} line={describeLine(status)} />
+      {error && <p className="text-xs text-destructive">{error}</p>}
+    </section>
+  );
+}
+
+function Toggle(props: { id: string; label: string; checked: boolean; disabled: boolean; onChange: (on: boolean) => void; line?: Line }) {
+  const { id, label, checked, disabled, onChange, line } = props;
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <div className="flex min-w-0 flex-col gap-1">
+        <Label htmlFor={id}>{label}</Label>
+        {line && <span className={`text-xs break-words ${line.error ? "text-destructive" : "text-muted-foreground"}`}>{line.text}</span>}
+      </div>
+      <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onChange} />
+    </div>
   );
 }

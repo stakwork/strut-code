@@ -408,7 +408,9 @@ peel            Not shipped
   Promote moves. **Copy as notes** copies the list as text.
 - **Promote is in that list, never on the row**, so a person sees what
   goes before pressing it. It shows when the repository ships as a branch
-  or has a `promote`, and the viewer is an admin of this server
+  or has a `promote` (never on an image's first environment, whose tag
+  moves each time the image is published: the owner, 2026-12-08, *"Yes,
+  hide it"*), and the viewer is an admin of this server
   (`repositories` says so on a page's call, `admin` beside `may`, from
   strut's `ctx.app.admin`; the kit does not tell a page). A member sees the
   list and Copy as notes, with no button. It moves the environment to what

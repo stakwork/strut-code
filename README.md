@@ -364,7 +364,8 @@ as the person who pressed or accepted it, with their own token.
   version label, a release's tag), else `commit`, the full sha, and for
   an image `channel`, the environment's tag; any other input has a
   default. `ships { promote }` names it (`promote-image.yml`); a branch
-  needs none.
+  needs none. Never an image's first environment: its tag (`latest`)
+  moves each time the image is published.
 
 Promote reads no checks: the list of what goes is what a person looks at
 before pressing. The plan is `PLAN.md` (stakwork/strut-code#23); where
@@ -372,6 +373,10 @@ each environment runs (the boxes on each tag) comes later.
 
 ## Versions
 
+- **0.13.1** No Promote on an image's first environment (staging, at
+  `latest`): its tag moves each time the image is published, and its
+  workflow would be handed that tag. The button is hidden there and the
+  step refuses it.
 - **0.13.0** A repository's settings have a second section on a box with
   stadeum/code-graph: **Index its code**, on unless turned off, and
   **Describe its code**, off until turned on, each a switch that acts at

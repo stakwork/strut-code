@@ -649,7 +649,20 @@ describe("environments, their parts", () => {
     assert.deepEqual(shipsConfig("u", "release", "", ""), { repository: "u", ships: "release", promote: "" });
     assert.deepEqual(shipsConfig("u", "branch", "", "promote.yml"), { repository: "u", ships: "branch" });
     assert.deepEqual(shipsConfig("u", "none", "", "promote.yml"), { repository: "u", ships: "none" });
-    assert.deepEqual([promotes({ ships: "branch" }), promotes({ ships: "image" }), promotes({ ships: "image", promote: "p.yml" }), promotes({ promote: "p.yml" })], [true, false, true, false]);
+    const cells = [{ environment: "staging", reads: "" }, { environment: "prod", reads: "" }];
+    const row = (r: Record<string, unknown>) => ({ cells, ...r });
+    assert.deepEqual(
+      [
+        promotes(row({ ships: "branch" }), "staging"),
+        promotes(row({ ships: "image" }), "prod"),
+        promotes(row({ ships: "image", promote: "p.yml" }), "prod"),
+        promotes(row({ ships: "image", promote: "p.yml" }), "staging"),
+        promotes(row({ ships: "release", promote: "p.yml" }), "staging"),
+        promotes(row({ promote: "p.yml" }), "prod"),
+      ],
+      [true, false, true, false, true, false],
+      "never an image's first environment: its tag moves on each publish",
+    );
   });
 
   it("says how many a list holds, copies it as notes, and says when each merged", () => {
@@ -1027,7 +1040,7 @@ describe("stadeum/code on strut", { timeout: 300_000 }, () => {
     const { packages } = await (await strut.app.request("/packages")).json();
     const pkg = packages.find((p: any) => p.package === "stadeum/code");
     assert.ok(pkg, "installed");
-    assert.equal(pkg.version, "0.13.0");
+    assert.equal(pkg.version, "0.13.1");
     assert.equal(pkg.requires?.binaries, undefined, "it runs no git of its own");
     const job = await strut.workspace.getWorkflow("job");
     for (const t of ["stadeum/code/repositories", "stadeum/code/workspace", "stadeum/code/environments", "stadeum/code/environment", "stadeum/code/ships", "stadeum/code/promote", "git/push", "git/pull-request"]) assert.ok(job.params.tools.includes(t), `the job agent is granted ${t}`);
@@ -1844,6 +1857,8 @@ describe("stadeum/code on strut", { timeout: 300_000 }, () => {
       // given the version staging's tag shows and prod's tag as channel.
       assert.match((await promote(admin, "prod", CODE)).error ?? "", /strut-code has no promote workflow: name one in its settings/);
       assert.deepEqual((await ships({ repository: CODE, ships: "image", image: IMAGE, promote: "promote-image.yml" })).result, { url: CODE, ships: "image", image: IMAGE, promote: "promote-image.yml" });
+      assert.match((await promote(admin, "staging", CODE)).error ?? "", /staging is strut-code's first environment: its image tag moves when the image is published, not by Promote/);
+      assert.equal(started.length, 0, "no workflow started for it");
       const read = await ada()("stadeum/code/environments", { workspace: "promo" });
       assert.equal(read.result.workspaces[0].repositories.find((r: any) => r.url === CODE).promote, "promote-image.yml");
       const sent = await promote(admin, "prod", CODE);

@@ -753,7 +753,8 @@ export interface Promoted {
  * - One that ships as an image or by releases runs its `promote` workflow
  *   on its default branch through strut's `github/dispatch-workflow`,
  *   given `version` when the cell on the left shows one, else `commit`, and
- *   for an image the environment's tag as `channel` (§1, the rule).
+ *   for an image the environment's tag as `channel` (§1, the rule). Never
+ *   an image's first environment: its tag (`latest`) moves on each publish.
  */
 export async function promoteEnvironment(ctx: Ctx, cfg: { repository: unknown; environment: unknown }): Promise<Promoted> {
   const url = address(cfg.repository).url;
@@ -775,6 +776,9 @@ export async function promoteEnvironment(ctx: Ctx, cfg: { repository: unknown; e
   }
   const ws = spaces[0]!;
   if (!repo.ships) throw new Error(`${repo.name} is not shipped: say how it ships first`);
+  // An image's first environment runs the tag each publish moves (latest):
+  // nothing to promote, and its workflow would be handed that tag.
+  if (repo.ships === "image" && lefts.has("")) throw new Error(`${environment} is ${repo.name}'s first environment: its image tag moves when the image is published, not by Promote`);
   const branch = repo.ships === "branch";
   if (!branch && !repo.promote) throw new Error(`${repo.name} has no promote workflow: name one in its settings, one that takes commit or version, and channel`);
   if (!branch && new URL(url).hostname !== "github.com") throw new Error(`${repo.name} is on ${new URL(url).host}, and a promote workflow is started on GitHub alone for now`);

@@ -307,7 +307,7 @@ export function Environments(props: {
                           list={list}
                           now={now}
                           action={
-                            admin && promotes(r) && !listed!.only && list.count > 0 ? (
+                            admin && promotes(r, shown.environment) && !listed!.only && list.count > 0 ? (
                               <Button size="sm" disabled={busy || pressing} onClick={() => void promote(r.url, shown.environment, list)}>
                                 {pressing ? "Promoting…" : `Promote to ${shown.environment}`}
                               </Button>

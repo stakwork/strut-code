@@ -44,6 +44,7 @@ import { chatAbout, lookForChat } from "./apps/code/src/chat.ts";
 import { foldersOn, ordered, readFolder, shown } from "./apps/code/src/files.ts";
 import { branchOf, changeOf, compareCells, compareVersions, environmentName, imageAddress, NO_COMPARE, newestRelease, readCells, registryOf, tagOf, versionOf, type Cell as ReadCell } from "./steps/_environments.ts";
 import { ago, countOf, notes, promotes, shipsConfig, summary, table, type EnvRead } from "./apps/code/src/cells.ts";
+import { changeIndex, describeLine, dollars, indexLine, readIndex, statusOf as indexStatusOf } from "./apps/code/src/code-index.ts";
 
 const STRUT = resolve(process.env["STRUT_DIR"] ?? "../strut");
 // Nobody's token: not this machine's, not its git's. github.com is read with none.
@@ -333,6 +334,56 @@ describe("an address, a name and the default workspace", () => {
     assert.deepEqual(shown({ base64: "iVBORw==" }), { bytes: 4 });
     assert.deepEqual(shown({ base64: "iVBORw0K" }), { bytes: 6 });
     assert.deepEqual(ordered(["scripts/z.sh", "setup.sh", "Dockerfile", "a/b/c", "docker-compose.yml"]), ["docker-compose.yml", "Dockerfile", "setup.sh", "scripts/z.sh", "a/b/c"]);
+  });
+});
+
+describe("a repository's code index, as its settings show it", () => {
+  const URL = "https://github.com/acme/app";
+
+  it("reads stadeum/code-graph's answer, and a box without it as nothing to show", async () => {
+    const answers = { repositories: [{ url: URL, index: true, describe: false, commit: "a".repeat(40), nodes: 1234, estimate: 3.2, bytes: 1_230_000 }] };
+    const calls: Array<[string, unknown]> = [];
+    const read = await readIndex(async (type, config) => (calls.push([type, config]), answers), URL);
+    assert.deepEqual(calls, [["stadeum/code-graph/indexes", { repositories: [URL] }]]);
+    assert.deepEqual(read, { status: { url: URL, index: true, describe: false, commit: "a".repeat(40), nodes: 1234, estimate: 3.2 } });
+    const refused = await readIndex(async () => {
+      throw new Error("step stadeum/code-graph/indexes is not on this server");
+    }, URL);
+    assert.ok("unsupported" in refused);
+    assert.ok("unsupported" in (await readIndex(async () => ({ repositories: [] }), URL)), "one it does not know");
+    // The box's own problem comes beside it.
+    const none = await readIndex(async () => ({ repositories: [{ url: URL, index: true, describe: false }], problem: "stakgraph is not on this server's PATH" }), URL);
+    assert.equal("status" in none && none.problem, "stakgraph is not on this server's PATH");
+  });
+
+  it("turns one on or off with code-graph's settings, as the repository", async () => {
+    const calls: Array<[string, unknown]> = [];
+    const now = await changeIndex(async (type, config) => (calls.push([type, config]), { url: URL, index: true, describe: true }), URL, { describe: true });
+    assert.deepEqual(calls, [["stadeum/code-graph/settings", { repository: URL, describe: true }]]);
+    assert.deepEqual(now, { url: URL, index: true, describe: true });
+  });
+
+  it("says where the index stands under its switch", () => {
+    const s = (fields: Record<string, unknown>) => indexStatusOf(URL, { index: true, describe: false, ...fields });
+    assert.equal(indexLine(s({ index: false })), undefined);
+    assert.deepEqual(indexLine(s({})), { text: "Waiting to be indexed" });
+    assert.deepEqual(indexLine(s({}), "stakgraph is not on this server's PATH"), { text: "stakgraph is not on this server's PATH", error: true });
+    assert.deepEqual(indexLine(s({ commit: "1995a69838b712c9d5a4", nodes: 21976 })), { text: "At 1995a69, 21,976 nodes" });
+    assert.deepEqual(indexLine(s({ commit: "1995a69838b712c9d5a4", failed: "2b33f02aa", problem: "no access" })), { text: "Failed at 2b33f02: no access", error: true });
+  });
+
+  it("says what descriptions cost before they are on, and where they stand once they are", () => {
+    const s = (fields: Record<string, unknown>) => indexStatusOf(URL, { index: true, describe: false, ...fields });
+    assert.equal(describeLine(s({ index: false, describe: true })), undefined);
+    assert.equal(describeLine(s({})), undefined, "not indexed yet: no estimate");
+    assert.deepEqual(describeLine(s({ commit: "c1", estimate: 0.15 })), { text: "About $0.15 the first time" });
+    assert.deepEqual(describeLine(s({ commit: "c1", estimate: 65.4 })), { text: "About $65 the first time" });
+    assert.deepEqual(describeLine(s({ describe: true, commit: "c2", described: "c1", spent: 12.5 })), { text: "Describing, $13 spent" });
+    assert.deepEqual(describeLine(s({ describe: true, commit: "c2", described: "c2", spent: 0.3 })), { text: "Described, $0.30 spent" });
+    assert.deepEqual(describeLine(s({ commit: "c2", spent: 0.3 })), { text: "$0.30 spent" }, "turned off, with no estimate: what it cost");
+    assert.deepEqual(describeLine(s({ commit: "c2", estimate: 2, spent: 0.3 })), { text: "About $2.00 the first time, $0.30 spent" });
+    assert.equal(dollars(0.004), "under $0.01");
+    assert.equal(dollars(1234.4), "$1,234");
   });
 });
 
@@ -976,7 +1027,7 @@ describe("stadeum/code on strut", { timeout: 300_000 }, () => {
     const { packages } = await (await strut.app.request("/packages")).json();
     const pkg = packages.find((p: any) => p.package === "stadeum/code");
     assert.ok(pkg, "installed");
-    assert.equal(pkg.version, "0.12.0");
+    assert.equal(pkg.version, "0.13.0");
     assert.equal(pkg.requires?.binaries, undefined, "it runs no git of its own");
     const job = await strut.workspace.getWorkflow("job");
     for (const t of ["stadeum/code/repositories", "stadeum/code/workspace", "stadeum/code/environments", "stadeum/code/environment", "stadeum/code/ships", "stadeum/code/promote", "git/push", "git/pull-request"]) assert.ok(job.params.tools.includes(t), `the job agent is granted ${t}`);

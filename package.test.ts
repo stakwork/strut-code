@@ -1743,7 +1743,7 @@ describe("stadeum/code on strut", { timeout: 300_000 }, () => {
     const RUN = "https://github.com/stakwork/strut-code/actions/runs/7";
     registry["github/dispatch-workflow"] = { ...dispatch, run: async (cfg: any, ctx: any) => (started.push({ cfg, admin: ctx.app?.admin }), { repo: "stakwork/strut-code", workflow: cfg.workflow, ref: cfg.ref, runId: 7, url: RUN }) };
     const admin = page("ada", true);
-    const promote = (who: ReturnType<typeof page>, environment: string, repository: string) => who("stadeum/code/promote", { workspace: "promo", repository, environment });
+    const promote = (who: ReturnType<typeof page>, environment: string, repository: string) => who("stadeum/code/promote", { repository, environment });
     try {
       await made(ada(), { name: "promo", repositories: [OTHER_SECRET, SECRET, CODE], create: true });
       const ships = (config: Record<string, unknown>) => ada()("stadeum/code/ships", config);
@@ -1765,16 +1765,24 @@ describe("stadeum/code on strut", { timeout: 300_000 }, () => {
       git(work, "push", "--quiet", OTHER_REMOTE, `+${T0}:refs/heads/stable`);
       assert.match((await promote(ada(), "prod", OTHER_SECRET)).error ?? "", /only an admin of this server promotes/);
       assert.match((await promote(page("root", true, OTHER_APP), "prod", OTHER_SECRET)).error ?? "", /pressed in the Code app \(stadeum\/code\/code\), not from acme\/other\/console/);
-      const own = await run("promote-own", "stadeum/code/promote", { workspace: "promo", repository: OTHER_SECRET, environment: "prod" }, "ada");
+      const own = await run("promote-own", "stadeum/code/promote", { repository: OTHER_SECRET, environment: "prod" }, "ada");
       assert.equal(own.status, "error");
       assert.match(JSON.stringify(own.error), /an admin's act/);
+      assert.equal(stable(), T0);
+
+      // A workspace that goes straight from trunk to prod disagrees on what
+      // is before prod: refused, naming both, until it is gone.
+      await made(ada(), { name: "straight", repositories: [OTHER_SECRET], create: true });
+      assert.equal((await ada()("stadeum/code/environment", { name: "prod", workspace: "straight" })).error, undefined);
+      assert.match((await promote(admin, "prod", OTHER_SECRET)).error ?? "", /other's workspaces disagree on what comes before prod \(staging in promo; its default branch in straight\)/);
+      assert.equal((await ada()("stadeum/code/delete", { workspace: "straight" })).result.deleted, "straight");
       assert.equal(stable(), T0);
 
       // An admin's press moves it, from what its cell read, with their own token.
       const asked = priv.seen.length;
       const moved = await promote(admin, "prod", OTHER_SECRET);
       assert.equal(moved.error, undefined, moved.error);
-      assert.deepEqual(moved.result, { repository: OTHER_SECRET, workspace: "promo", environment: "prod", from: T0, to: T1, branch: "stable" });
+      assert.deepEqual(moved.result, { repository: OTHER_SECRET, environment: "prod", from: T0, to: T1, branch: "stable" });
       assert.equal(stable(), T1);
       assert.ok(priv.seen.slice(asked).some((r) => r.path.includes("git-receive-pack") && r.password === TOKEN), "pushed with ada's token");
       assert.match((await promote(admin, "prod", OTHER_SECRET)).error ?? "", /other in prod already runs what staging runs: nothing waits for it/);
@@ -1789,7 +1797,7 @@ describe("stadeum/code on strut", { timeout: 300_000 }, () => {
       assert.equal(read.result.workspaces[0].repositories.find((r: any) => r.url === CODE).promote, "promote-image.yml");
       const sent = await promote(admin, "prod", CODE);
       assert.equal(sent.error, undefined, sent.error);
-      assert.deepEqual(sent.result, { repository: CODE, workspace: "promo", environment: "prod", from: B, to: A, version: "v0.5.3", workflow: "promote-image.yml", url: RUN, runId: 7 });
+      assert.deepEqual(sent.result, { repository: CODE, environment: "prod", from: B, to: A, version: "v0.5.3", workflow: "promote-image.yml", url: RUN, runId: 7 });
       // With no version on staging's image: its commit.
       assert.equal((await ada()("stadeum/code/environment", { name: "staging", tag: "edge" })).error, undefined);
       assert.equal((await promote(admin, "prod", CODE)).error, undefined);

@@ -458,10 +458,15 @@ peel            Not shipped
     `GET /repos/…/pulls/1234`, its `merge_commit_sha`), then asks. It says
     one of three things: it is on prod; it merged and waits on staging,
     with how many others; it has not merged.
-- **A new step, `promote { workspace, repository, environment }`**, is
-  what the button runs, as the admin, with their own token. It takes the
-  workspace because which environment is on the left is the workspace's
-  (a workspace that uses prod alone compares it with the default branch):
+- **A new step, `promote { repository, environment }`**, is what the
+  button runs, as the admin, with their own token. What is on the left is
+  the environment before it in the workspaces that hold the repository and
+  use that one (the first: the head of the default branch). Where they
+  disagree (a workspace that uses prod alone compares it with the default
+  branch, another with staging), Promote is refused and names them, so it
+  never moves to something other than what a card listed; the table stays
+  each workspace's (the owner, 2026-12-08: promoting is a repository's,
+  *"isnt that on a repo level?"*):
   - **A branch**: `git/move-branch` (item 7) moves the environment's
     branch to the left cell's `commit`, from the commit the environment's
     cell read (§1, promoting a branch). Refused while the cell has

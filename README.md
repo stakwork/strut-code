@@ -337,9 +337,12 @@ commit belongs to one repository, so only its remote is asked.
 On a strut without `git/compare`, every cell still reads, and the answer's
 `problem` says what is missing.
 
-**Promote.** `promote { workspace, repository, environment }` moves one
-repository in one environment to what the environment on its left runs
-in that workspace (the first: the head of the default branch). It is an
+**Promote.** `promote { repository, environment }` moves one repository
+in one environment to what the environment on its left runs (the first:
+the head of the default branch). The left is the environment before it in
+the workspaces that hold the repository and use that one; where they
+disagree (one goes straight from the default branch to prod, another
+through staging), Promote is refused and names them. It is an
 admin's act: the Code app's **Promote to prod**, in the list of what
 waits, shown to an admin alone (`repositories` says `admin` beside
 `may`), or the job agent's call, which is a card (`approve:`) that only an

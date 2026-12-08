@@ -104,7 +104,8 @@ request's merge commit, each of its cells says whether it `has` it, and
 merged.
 
 Promoting moves a repository in an environment to what the environment on
-its left runs (`stadeum_code_promote`): a branch moved with git, never
+its left runs in its workspaces (`stadeum_code_promote`), refused where
+they disagree: a branch moved with git, never
 past commits only the environment has, or the `promote` workflow started,
 given `version` when the left shows one, else `commit`. Only an admin
 promotes: a job agent's call is a card an admin accepts.

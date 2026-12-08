@@ -170,7 +170,7 @@ export function Environments(props: {
     setPressing(true);
     setRefused(undefined);
     try {
-      const out = await client.run<{ to: string; url?: string }>(PROMOTE, { workspace, repository: url, environment });
+      const out = await client.run<{ to: string; url?: string }>(PROMOTE, { repository: url, environment });
       setListed(undefined);
       setPromoted({ url, environment, to: out.to, list, at: new Date().toISOString(), ...(out.url ? { run: out.url } : {}) });
       void read.refetch();

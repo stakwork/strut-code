@@ -24,12 +24,12 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import type { Ships } from "./cells";
+import { shipsConfig, type Ships } from "./cells";
 import { chatAbout, JAMIE, lookForChat, type Found } from "./chat";
 import { Environments, Waiting } from "./environments";
 import { foldersOn, ordered, readFolder, shown, type Folder, type Folders } from "./files";
 import { addressToAdd } from "./input";
-import { RepositoryDialog, SHIPS, shipsConfig } from "./repository";
+import { RepositoryDialog, SHIPS } from "./repository";
 
 // The package's steps, by their full names.
 const LIST = "stadeum/code/repositories";
@@ -47,9 +47,11 @@ interface Repository {
   head?: string;
   checked?: string;
   problem?: string;
-  /** How it ships to an environment, and its image's address when it ships as one. */
+  /** How it ships to an environment, its image's address when it ships as
+   *  one, and what its CI runs to promote it. */
   ships?: Ships;
   image?: string;
+  promote?: string;
   workspaces: string[];
 }
 interface Workspace {
@@ -81,6 +83,8 @@ interface List {
   suggested?: { name: string; repositories: string[] };
   /** Whether this viewer may make and change workspaces: strut's app door says who they are. */
   may?: boolean;
+  /** Whether this viewer is an admin here, who may promote an environment. */
+  admin?: boolean;
 }
 
 /** "2 min ago", from an ISO time. */
@@ -133,6 +137,7 @@ export default function App() {
 
   const data = list.data;
   const may = data?.may === true;
+  const admin = data?.admin === true;
   // While the box has no workspace: the default one, suggested from what the
   // viewer's forges reach, and written only when they press Set up.
   const empty = !!data && !data.workspaces.length;
@@ -415,6 +420,7 @@ export default function App() {
                       uses={w.environments ?? []}
                       repositories={w.repositories.map((u) => byUrl.get(u)).filter((r): r is Repository => !!r)}
                       may={may}
+                      admin={admin}
                       busy={busy}
                       now={now}
                       editing={editing === w.name}
@@ -434,7 +440,7 @@ export default function App() {
       })}
 
       {open?.kind === "repository" && (
-        <RepositoryDialog repository={open.repository} busy={busy} onClose={close} onSave={(ships, image) => done(() => client.run(SHIPS, shipsConfig(open.repository.url, ships, image)))} />
+        <RepositoryDialog repository={open.repository} busy={busy} onClose={close} onSave={(ships, image, promote) => done(() => client.run(SHIPS, shipsConfig(open.repository.url, ships, image, promote)))} />
       )}
 
       {open?.kind === "setup" && (

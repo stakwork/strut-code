@@ -20,7 +20,8 @@ grants:
   # such as its setup (pods' `.pod/`), for each card's files (src/files.ts):
   # read only, and naming no package. `environments` reads what each
   # environment runs and what waits for it; `environment` and `ships`
-  # change them, as the viewer, behind Edit environments.
-  steps: [stadeum/code/repositories, stadeum/code/workspace, stadeum/code/default-workspace, stadeum/code/rename, stadeum/code/delete, stadeum/code/environments, stadeum/code/environment, stadeum/code/ships, conversation/list, node/files]
+  # change them, as the viewer, behind Edit environments. `promote` is an
+  # admin's Promote in the list of what waits: the step refuses anyone else.
+  steps: [stadeum/code/repositories, stadeum/code/workspace, stadeum/code/default-workspace, stadeum/code/rename, stadeum/code/delete, stadeum/code/environments, stadeum/code/environment, stadeum/code/ships, stadeum/code/promote, conversation/list, node/files]
   sqlite: false
   automations: []

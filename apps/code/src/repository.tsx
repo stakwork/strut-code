@@ -1,6 +1,6 @@
 // One repository's settings, opened by pressing its name on either of a
 // workspace card's tabs: a section for each thing the box does with it. How
-// it ships (`stadeum/code/ships`) is the first; what reads or describes the
+// it ships (`stadeum/code/ships`, with the workflow that promotes it) is the first; what reads or describes the
 // repository later adds its own section here, not a dialog of its own.
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import type { Ships } from "./cells";
+import { takesPromote, type Ships } from "./cells";
 
 export const SHIPS = "stadeum/code/ships";
 
@@ -18,19 +18,18 @@ export interface Settings {
   name: string;
   ships?: Ships;
   image?: string;
+  promote?: string;
 }
 
-/** The `stadeum/code/ships` config a save sends: Not shipped clears it, and an image keeps its address. */
-export const shipsConfig = (url: string, ships: Ships | "none", image: string) => ({ repository: url, ships, ...(ships === "image" ? { image } : {}) });
-
-export function RepositoryDialog(props: { repository: Settings; busy: boolean; onClose: () => void; onSave: (ships: Ships | "none", image: string) => Promise<void> }) {
+export function RepositoryDialog(props: { repository: Settings; busy: boolean; onClose: () => void; onSave: (ships: Ships | "none", image: string, promote: string) => Promise<void> }) {
   const { repository, busy, onClose, onSave } = props;
   // Image first for a repository that ships no way yet: most ship as one.
   const [ships, setShips] = useState<Ships | "none">(repository.ships ?? "image");
   const [image, setImage] = useState(repository.image ?? "");
+  const [promote, setPromote] = useState(repository.promote ?? "");
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    void onSave(ships, image.trim());
+    void onSave(ships, image.trim(), promote.trim());
   };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -50,6 +49,15 @@ export function RepositoryDialog(props: { repository: Settings; busy: boolean; o
             </NativeSelect>
             {ships === "image" && <Input aria-label="Image" value={image} onChange={(e) => setImage(e.target.value)} placeholder="ghcr.io/acme/app" autoFocus />}
           </section>
+          {takesPromote(ships) && (
+            <section className="flex flex-col gap-2">
+              <Label htmlFor="promote-with">Promote workflow</Label>
+              <Input id="promote-with" value={promote} onChange={(e) => setPromote(e.target.value)} placeholder="promote.yml" />
+              <p className="text-xs text-muted-foreground">
+                Takes <code>commit</code> or <code>version</code>, and <code>channel</code>
+              </p>
+            </section>
+          )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel

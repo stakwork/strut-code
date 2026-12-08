@@ -38,12 +38,12 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { address, askRemote, defaultWorkspace, noteOf, reach, recentItems, refusal, remoteProblem, workspaceName, type Reach } from "./steps/_code.ts";
+import { address, askRemote, defaultWorkspace, noteOf, promoteRefusal, reach, recentItems, refusal, remoteProblem, workspaceName, type Reach } from "./steps/_code.ts";
 import { addressToAdd } from "./apps/code/src/input.ts";
 import { chatAbout, lookForChat } from "./apps/code/src/chat.ts";
 import { foldersOn, ordered, readFolder, shown } from "./apps/code/src/files.ts";
 import { branchOf, changeOf, compareCells, compareVersions, environmentName, imageAddress, NO_COMPARE, newestRelease, readCells, registryOf, tagOf, versionOf, type Cell as ReadCell } from "./steps/_environments.ts";
-import { ago, countOf, notes, summary, table, type EnvRead } from "./apps/code/src/cells.ts";
+import { ago, countOf, notes, promotes, shipsConfig, summary, table, type EnvRead } from "./apps/code/src/cells.ts";
 
 const STRUT = resolve(process.env["STRUT_DIR"] ?? "../strut");
 // Nobody's token: not this machine's, not its git's. github.com is read with none.
@@ -67,7 +67,7 @@ const OTHER: Record<string, string> = {
   "apps/console/app.yaml": [
     "title: Console",
     "grants:",
-    "  steps: [stadeum/code/repositories, stadeum/code/workspace, stadeum/code/default-workspace, stadeum/code/rename, stadeum/code/delete]",
+    "  steps: [stadeum/code/repositories, stadeum/code/workspace, stadeum/code/default-workspace, stadeum/code/rename, stadeum/code/delete, stadeum/code/promote]",
     "",
   ].join("\n"),
   "apps/console/src/App.tsx": "export default function App() { return <p>console</p>; }\n",
@@ -161,6 +161,17 @@ describe("an address, a name and the default workspace", () => {
     assert.match(refusal({ app: { name: OTHER_APP }, actor: "ada" }) ?? "", /made and changed in the Code app \(stadeum\/code\/code\), not from acme\/other\/console/);
     assert.match(refusal({ app: { name: APP, version: "preview-3" }, actor: "ada" }) ?? "", /not from a preview of it/);
     assert.match(refusal({}) ?? "", /made as a person/);
+  });
+
+  it("lets an admin alone promote: from the Code app's own page, or as a card an admin accepted, never another app, a preview, a workflow or an agent's own call", () => {
+    const code = { name: APP, version: "1", admin: true };
+    assert.equal(promoteRefusal({ app: code, actor: "root" }), undefined, "an admin's press in the Code app");
+    assert.equal(promoteRefusal({ actor: "root", principal: "root", proposal: { id: "p1" } }), undefined, "a card an admin accepted");
+    assert.match(promoteRefusal({ app: { name: APP, version: "1" }, actor: "ada" }) ?? "", /only an admin of this server promotes/);
+    assert.match(promoteRefusal({ app: { ...code, name: OTHER_APP }, actor: "root" }) ?? "", /pressed in the Code app \(stadeum\/code\/code\), not from acme\/other\/console/);
+    assert.match(promoteRefusal({ app: { ...code, version: "preview-3" }, actor: "root" }) ?? "", /not from a preview of it/);
+    assert.match(promoteRefusal({ actor: "ada", principal: "ada" }) ?? "", /an admin's act: the Code app's Promote, or a card an admin accepts/);
+    assert.match(promoteRefusal({ app: code }) ?? "", /this run is nobody's/);
   });
 
   it("says from strut's error what a person can act on, and whose access is missing", () => {
@@ -582,6 +593,14 @@ describe("environments, their parts", () => {
     assert.deepEqual(table(read, "other"), { environments: [], rows: [] });
   });
 
+  it("sends a promote workflow with an image or releases, an empty one to clear it, and none with a branch; Promote shows for a branch or one with a workflow", () => {
+    assert.deepEqual(shipsConfig("u", "image", "ghcr.io/acme/app", "promote.yml"), { repository: "u", ships: "image", image: "ghcr.io/acme/app", promote: "promote.yml" });
+    assert.deepEqual(shipsConfig("u", "release", "", ""), { repository: "u", ships: "release", promote: "" });
+    assert.deepEqual(shipsConfig("u", "branch", "", "promote.yml"), { repository: "u", ships: "branch" });
+    assert.deepEqual(shipsConfig("u", "none", "", "promote.yml"), { repository: "u", ships: "none" });
+    assert.deepEqual([promotes({ ships: "branch" }), promotes({ ships: "image" }), promotes({ ships: "image", promote: "p.yml" }), promotes({ promote: "p.yml" })], [true, false, true, false]);
+  });
+
   it("says how many a list holds, copies it as notes, and says when each merged", () => {
     const at = "2026-12-06T10:00:00Z";
     const prs = { count: 2, changes: [{ commit: "c1", title: "Fix the sign-up page", number: 12, date: at }, { commit: "c2", title: "Show plan limits", number: 13, date: at }] };
@@ -957,11 +976,16 @@ describe("stadeum/code on strut", { timeout: 300_000 }, () => {
     const { packages } = await (await strut.app.request("/packages")).json();
     const pkg = packages.find((p: any) => p.package === "stadeum/code");
     assert.ok(pkg, "installed");
-    assert.equal(pkg.version, "0.11.1");
+    assert.equal(pkg.version, "0.12.0");
     assert.equal(pkg.requires?.binaries, undefined, "it runs no git of its own");
     const job = await strut.workspace.getWorkflow("job");
-    for (const t of ["stadeum/code/repositories", "stadeum/code/workspace", "stadeum/code/environments", "stadeum/code/environment", "stadeum/code/ships", "git/push", "git/pull-request"]) assert.ok(job.params.tools.includes(t), `the job agent is granted ${t}`);
-    assert.deepEqual((job.params.approve ?? []).filter((t: string) => t.startsWith("stadeum/code/") || t.startsWith("git/")), [], "none asks first: the pull request is the person's review");
+    for (const t of ["stadeum/code/repositories", "stadeum/code/workspace", "stadeum/code/environments", "stadeum/code/environment", "stadeum/code/ships", "stadeum/code/promote", "git/push", "git/pull-request"]) assert.ok(job.params.tools.includes(t), `the job agent is granted ${t}`);
+    assert.deepEqual(
+      (job.params.approve ?? []).filter((t: string) => t.startsWith("stadeum/code/") || t.startsWith("git/")),
+      ["stadeum/code/promote"],
+      "Promote alone asks first, as a card; the pull request is the person's review",
+    );
+    assert.equal(strut.getRegistry()["stadeum/code/promote"].approver, "admin", "a card only an admin accepts");
     assert.equal(await strut.workspace.getWorkflow("stadeum/code/add").catch(() => undefined), undefined, "no Add a repository apart from a workspace");
     const { automations } = await (await strut.app.request("/automations")).json();
     const check = automations.find((a: any) => a.package === "stadeum/code");
@@ -1038,7 +1062,7 @@ describe("stadeum/code on strut", { timeout: 300_000 }, () => {
   it("shows a person the empty box, and why a forge reached nothing for them", async () => {
     const seen = await list(true);
     const { hosts, ...rest } = seen;
-    assert.deepEqual(rest, { repositories: [], workspaces: [], reachable: [], may: true });
+    assert.deepEqual(rest, { repositories: [], workspaces: [], reachable: [], may: true, admin: false });
     // Each host the box serves, the lab's among them, says why it reached nothing.
     const lab = hosts?.find((h) => h.host === priv.host);
     assert.ok(lab?.problem, JSON.stringify(hosts));
@@ -1250,7 +1274,7 @@ describe("stadeum/code on strut", { timeout: 300_000 }, () => {
     await bake("strut-code");
     const two = await ada()("stadeum/code/delete", { workspace: "strut" });
     assert.deepEqual(two.result, { deleted: "strut", left: [CODE] });
-    assert.deepEqual(await list(), { repositories: [], workspaces: [], may: true });
+    assert.deepEqual(await list(), { repositories: [], workspaces: [], may: true, admin: false });
     assert.equal((await concept("strut-code")).name, "strut-code", "a repository's own page is not the workspace's");
     assert.equal((await concept("Codebase")).name, "Codebase", "and the root stays");
     // Made again, it starts over: no page until it is baked again.
@@ -1691,6 +1715,115 @@ describe("stadeum/code on strut", { timeout: 300_000 }, () => {
     }
   });
 
+  it("promotes for an admin alone: a branch moved as them from what its cell read, never past commits only it has; an image's workflow given its version, else its commit, and its tag", async () => {
+    // other ships as a branch: staging is trunk, prod is stable. stable
+    // starts on a fix trunk lacks, then a commit behind trunk.
+    const OTHER_REMOTE = join(root, "remotes", "team", "other");
+    const stable = () => git(OTHER_REMOTE, "rev-parse", "refs/heads/stable");
+    const T0 = git(work, "rev-parse", "HEAD");
+    git(work, "checkout", "--quiet", "-b", "prod-fix", T0);
+    git(work, "commit", "--quiet", "--allow-empty", "-m", "Fix it on prod");
+    const X = git(work, "rev-parse", "HEAD");
+    git(work, "checkout", "--quiet", "trunk");
+    const T1 = pushCommit("Promote me (#21)");
+    git(work, "push", "--quiet", OTHER_REMOTE, `+${X}:refs/heads/stable`);
+    // strut-code ships as an image: staging's tag shows a version, prod's
+    // another; edge shows none.
+    const REVISION = "org.opencontainers.image.revision";
+    const VERSION = "org.opencontainers.image.version";
+    const [A, B, C] = ["a", "b", "c"].map((x) => x.repeat(40));
+    const reg = await serveRegistry({
+      "stakwork/strut-code": { latest: { labels: { [REVISION]: A!, [VERSION]: "v0.5.3" } }, stable: { labels: { [REVISION]: B!, [VERSION]: "v0.5.2" } }, edge: { labels: { [REVISION]: C! } } },
+    });
+    const IMAGE = `${reg.host}/stakwork/strut-code`;
+    // GitHub's own dispatch is stood in for: what Code asks of it, as whom.
+    const registry = strut.getRegistry();
+    const dispatch = registry["github/dispatch-workflow"];
+    const started: Array<{ cfg: any; admin?: boolean }> = [];
+    const RUN = "https://github.com/stakwork/strut-code/actions/runs/7";
+    registry["github/dispatch-workflow"] = { ...dispatch, run: async (cfg: any, ctx: any) => (started.push({ cfg, admin: ctx.app?.admin }), { repo: "stakwork/strut-code", workflow: cfg.workflow, ref: cfg.ref, runId: 7, url: RUN }) };
+    const admin = page("ada", true);
+    const promote = (who: ReturnType<typeof page>, environment: string, repository: string) => who("stadeum/code/promote", { repository, environment });
+    try {
+      await made(ada(), { name: "promo", repositories: [OTHER_SECRET, SECRET, CODE], create: true });
+      const ships = (config: Record<string, unknown>) => ada()("stadeum/code/ships", config);
+      assert.deepEqual((await ships({ repository: OTHER_SECRET, ships: "branch" })).result, { url: OTHER_SECRET, ships: "branch" });
+      assert.deepEqual((await ships({ repository: CODE, ships: "image", image: IMAGE })).result, { url: CODE, ships: "image", image: IMAGE });
+      for (const e of [{ name: "staging", tag: "latest", branch: "trunk" }, { name: "prod", tag: "stable", branch: "stable" }]) {
+        assert.equal((await ada()("stadeum/code/environment", { ...e, workspace: "promo" })).error, undefined);
+      }
+      // The Code app draws Promote for an admin alone.
+      assert.equal((await admin("stadeum/code/repositories", { reachable: false })).result.admin, true);
+      assert.equal((await list()).admin, false, "a member's page");
+      assert.equal((await page("root", true, OTHER_APP)("stadeum/code/repositories", { reachable: false })).result.admin, false, "another app's page");
+
+      // A branch with a fix only on prod: refused, and nothing moves.
+      assert.match((await promote(admin, "prod", OTHER_SECRET)).error ?? "", /1 only on prod: merge it into trunk first, or it goes/);
+      assert.equal(stable(), X);
+
+      // Only an admin, from the Code app: refused before anything moves.
+      git(work, "push", "--quiet", OTHER_REMOTE, `+${T0}:refs/heads/stable`);
+      assert.match((await promote(ada(), "prod", OTHER_SECRET)).error ?? "", /only an admin of this server promotes/);
+      assert.match((await promote(page("root", true, OTHER_APP), "prod", OTHER_SECRET)).error ?? "", /pressed in the Code app \(stadeum\/code\/code\), not from acme\/other\/console/);
+      const own = await run("promote-own", "stadeum/code/promote", { repository: OTHER_SECRET, environment: "prod" }, "ada");
+      assert.equal(own.status, "error");
+      assert.match(JSON.stringify(own.error), /an admin's act/);
+      assert.equal(stable(), T0);
+
+      // A workspace that goes straight from trunk to prod disagrees on what
+      // is before prod: refused, naming both, until it is gone.
+      await made(ada(), { name: "straight", repositories: [OTHER_SECRET], create: true });
+      assert.equal((await ada()("stadeum/code/environment", { name: "prod", workspace: "straight" })).error, undefined);
+      assert.match((await promote(admin, "prod", OTHER_SECRET)).error ?? "", /other's workspaces disagree on what comes before prod \(staging in promo; its default branch in straight\)/);
+      assert.equal((await ada()("stadeum/code/delete", { workspace: "straight" })).result.deleted, "straight");
+      assert.equal(stable(), T0);
+
+      // An admin's press moves it, from what its cell read, with their own token.
+      const asked = priv.seen.length;
+      const moved = await promote(admin, "prod", OTHER_SECRET);
+      assert.equal(moved.error, undefined, moved.error);
+      assert.deepEqual(moved.result, { repository: OTHER_SECRET, environment: "prod", from: T0, to: T1, branch: "stable" });
+      assert.equal(stable(), T1);
+      assert.ok(priv.seen.slice(asked).some((r) => r.path.includes("git-receive-pack") && r.password === TOKEN), "pushed with ada's token");
+      assert.match((await promote(admin, "prod", OTHER_SECRET)).error ?? "", /other in prod already runs what staging runs: nothing waits for it/);
+      assert.match((await promote(admin, "staging", OTHER_SECRET)).error ?? "", /other in staging already runs what trunk runs/);
+      assert.match((await ships({ repository: OTHER_SECRET, ships: "branch", promote: "promote.yml" })).error ?? "", /needs no promote workflow: Promote moves its branch/);
+
+      // An image: its promote workflow on its default branch, as the admin,
+      // given the version staging's tag shows and prod's tag as channel.
+      assert.match((await promote(admin, "prod", CODE)).error ?? "", /strut-code has no promote workflow: name one in its settings/);
+      assert.deepEqual((await ships({ repository: CODE, ships: "image", image: IMAGE, promote: "promote-image.yml" })).result, { url: CODE, ships: "image", image: IMAGE, promote: "promote-image.yml" });
+      const read = await ada()("stadeum/code/environments", { workspace: "promo" });
+      assert.equal(read.result.workspaces[0].repositories.find((r: any) => r.url === CODE).promote, "promote-image.yml");
+      const sent = await promote(admin, "prod", CODE);
+      assert.equal(sent.error, undefined, sent.error);
+      assert.deepEqual(sent.result, { repository: CODE, environment: "prod", from: B, to: A, version: "v0.5.3", workflow: "promote-image.yml", url: RUN, runId: 7 });
+      // With no version on staging's image: its commit.
+      assert.equal((await ada()("stadeum/code/environment", { name: "staging", tag: "edge" })).error, undefined);
+      assert.equal((await promote(admin, "prod", CODE)).error, undefined);
+      assert.deepEqual(started, [
+        { cfg: { repo: CODE, workflow: "promote-image.yml", ref: "main", inputs: { version: "v0.5.3", channel: "stable" } }, admin: true },
+        { cfg: { repo: CODE, workflow: "promote-image.yml", ref: "main", inputs: { commit: C, channel: "stable" } }, admin: true },
+      ]);
+      assert.match((await promote(ada(), "prod", CODE)).error ?? "", /only an admin/);
+      assert.equal(started.length, 2, "a member's press starts nothing");
+
+      // Kept when a change does not name it, cleared by an empty one; off GitHub, refused.
+      assert.equal((await ships({ repository: CODE, ships: "image", image: IMAGE })).result.promote, "promote-image.yml");
+      assert.deepEqual((await ships({ repository: CODE, ships: "image", image: IMAGE, promote: "" })).result, { url: CODE, ships: "image", image: IMAGE });
+      assert.equal((await repo(CODE)).promote, undefined);
+      assert.equal((await ships({ repository: SECRET, ships: "release", promote: "promote.yml" })).result.promote, "promote.yml");
+      assert.match((await promote(admin, "prod", SECRET)).error ?? "", /secret is on 127\.0\.0\.1:\d+, and a promote workflow is started on GitHub alone for now/);
+      assert.deepEqual((await ships({ repository: SECRET, ships: "branch" })).result, { url: SECRET, ships: "branch" }, "a branch has none");
+      assert.equal((await repo(SECRET)).promote, undefined);
+    } finally {
+      registry["github/dispatch-workflow"] = dispatch;
+      for (const url of [SECRET, OTHER_SECRET, CODE]) await ada()("stadeum/code/ships", { repository: url, ships: "none" });
+      await ada()("stadeum/code/delete", { workspace: "promo" });
+      await reg.close();
+    }
+  });
+
   it("never puts a token in a node, a run's output or an error", async () => {
     const said: string[] = [JSON.stringify(await list(true)), JSON.stringify(await once("repository-nodes", "graph/find", { node_type: "Repository" }))];
     for (const events of store.events.values()) said.push(JSON.stringify(events));
@@ -1718,6 +1851,7 @@ describe("stadeum/code on strut", { timeout: 300_000 }, () => {
     const gone = await once("code-change-page-after", "graph/graph-get", { node_type: "Concept", name: PAGE });
     assert.match(String(gone), /node not found: Concept "Code Change"/);
     const tools = (await strut.workspace.getWorkflow("job")).params.tools;
-    for (const t of ["stadeum/code/repositories", "stadeum/code/workspace", "stadeum/code/environments", "stadeum/code/environment", "stadeum/code/ships", "git/push", "git/pull-request"]) assert.ok(!tools.includes(t), `${t} goes with the grant`);
+    for (const t of ["stadeum/code/repositories", "stadeum/code/workspace", "stadeum/code/environments", "stadeum/code/environment", "stadeum/code/ships", "stadeum/code/promote", "git/push", "git/pull-request"]) assert.ok(!tools.includes(t), `${t} goes with the grant`);
+    assert.ok(!((await strut.workspace.getWorkflow("job")).params.approve ?? []).includes("stadeum/code/promote"), "and its card with it");
   });
 });

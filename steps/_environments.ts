@@ -14,6 +14,7 @@
  */
 import {
   address,
+  askRemote,
   asker,
   DEPLOYS_TO,
   ENVIRONMENT,
@@ -680,24 +681,140 @@ export async function changeEnvironment(ctx: Ctx, c: EnvChange) {
   return { environment: name, created: !env, workspaces };
 }
 
+/** A promote workflow's name as a change gives it: undefined keeps it, ""
+ *  or null clears it. On GitHub a workflow's file name or its id. */
+export const promoteOf = (raw: unknown) => field(raw, (s) => /^[A-Za-z0-9_][A-Za-z0-9._/-]{0,199}$/.test(s) && !s.includes(".."), "a promote workflow's file name, such as promote.yml");
+
 /** Say how a repository ships: as an image (its address), as a branch, by
- *  releases, or not at all (`none`). */
-export async function setShips(ctx: Ctx, url: unknown, ships: Ships | "none", image?: unknown) {
+ *  releases, or not at all (`none`); and, for an image or releases, what
+ *  its CI runs to promote it (`promote`: undefined keeps it, "" clears it).
+ *  A branch needs none: Promote moves it. */
+export async function setShips(ctx: Ctx, url: unknown, ships: Ships | "none", image?: unknown, promote?: unknown) {
   const a = address(url);
+  const wf = promoteOf(promote);
   const repo = await findRepository(ctx, a.url);
   if (!repo) throw new Error(`${a.url} is not one of the box's repositories: put it in a workspace first`);
+  if (wf && (ships === "branch" || ships === "none")) {
+    throw new Error(ships === "branch" ? "a repository that ships as a branch needs no promote workflow: Promote moves its branch" : "a promote workflow goes with ships: image or release");
+  }
   if (ships === "none") {
-    const gone = (["ships", "image"] as const).filter((k) => repo[k]);
+    const gone = (["ships", "image", "promote"] as const).filter((k) => repo[k]);
     if (gone.length) await graph(ctx, "edit-node", { ref_id: repo.ref_id, properties_to_be_deleted: [...gone] });
     return { url: a.url };
   }
-  if (ships === "image") {
-    const img = imageAddress(image);
-    await graph(ctx, "edit-node", { ref_id: repo.ref_id, node_data: { ships, image: img } });
-    return { url: a.url, ships, image: img };
-  }
-  if (image !== undefined && image !== null && image !== "") throw new Error(`an image's address goes with ships: image, not ${ships}`);
-  await graph(ctx, "edit-node", { ref_id: repo.ref_id, node_data: { ships }, ...(repo.image ? { properties_to_be_deleted: ["image"] } : {}) });
-  return { url: a.url, ships };
+  const img = ships === "image" ? imageAddress(image) : undefined;
+  if (ships !== "image" && image !== undefined && image !== null && image !== "") throw new Error(`an image's address goes with ships: image, not ${ships}`);
+  // What it is promoted with after this change: a branch never has one.
+  const kept = ships === "branch" ? undefined : wf === undefined ? repo.promote : (wf ?? undefined);
+  const gone = [...(img === undefined && repo.image ? ["image"] : []), ...(!kept && repo.promote ? ["promote"] : [])];
+  await graph(ctx, "edit-node", { ref_id: repo.ref_id, node_data: { ships, ...(img ? { image: img } : {}), ...(wf ? { promote: wf } : {}) }, ...(gone.length ? { properties_to_be_deleted: gone } : {}) });
+  return { url: a.url, ships, ...(img ? { image: img } : {}), ...(kept ? { promote: kept } : {}) };
 }
 
+// ── promoting ─────────────────────────────────────────────────────────────
+
+const MOVE_BRANCH = "git/move-branch";
+const DISPATCH = "github/dispatch-workflow";
+
+/** What a promote did: the commit the environment ran (`from`) and the one
+ *  it goes to (`to`); for a branch, the branch moved; for an image or
+ *  releases, the workflow run it started. */
+export interface Promoted {
+  repository: string;
+  environment: string;
+  from: string;
+  to: string;
+  /** Sent in place of `to`: the version the environment on the left shows. */
+  version?: string;
+  branch?: string;
+  workflow?: string;
+  /** The workflow run's page. */
+  url?: string;
+  runId?: number;
+}
+
+/**
+ * Promote one repository in one environment to what the environment on its
+ * left runs (the first: the head of the repository's default branch), as
+ * the run's person (PLAN.md §4). The caller holds it to an admin
+ * (`promoteRefusal`).
+ *
+ * What is on its left is read from the workspaces that hold the repository
+ * and use the environment: the environment before it in each. They agree
+ * on a box where every workspace uses the same environments; where they
+ * don't (one goes straight from the default branch to prod, another through
+ * staging), Promote is refused and names them, so it never moves to
+ * something other than what a card listed.
+ *
+ * - A repository that ships as a branch has the environment's branch moved
+ *   by strut's `git/move-branch`, only from the commit its cell read, and
+ *   not while the environment has commits only it has: moving would drop
+ *   them.
+ * - One that ships as an image or by releases runs its `promote` workflow
+ *   on its default branch through strut's `github/dispatch-workflow`,
+ *   given `version` when the cell on the left shows one, else `commit`, and
+ *   for an image the environment's tag as `channel` (§1, the rule).
+ */
+export async function promoteEnvironment(ctx: Ctx, cfg: { repository: unknown; environment: unknown }): Promise<Promoted> {
+  const url = address(cfg.repository).url;
+  const environment = environmentName(cfg.environment);
+  const list = await readList(ctx);
+  const repo = list.repositories.find((r) => r.url === url);
+  if (!repo) throw new Error(`${url} is not one of the box's repositories`);
+  const spaces = list.workspaces.filter((w) => w.repositories.includes(url) && w.environments.includes(environment));
+  if (!spaces.length) throw new Error(`no workspace with ${repo.name} in it uses ${environment}`);
+  // The environment before it in each of them ("": the default branch).
+  const lefts = new Map<string, string[]>();
+  for (const w of spaces) {
+    const l = w.environments[w.environments.indexOf(environment) - 1] ?? "";
+    lefts.set(l, [...(lefts.get(l) ?? []), w.name]);
+  }
+  if (lefts.size > 1) {
+    const said = [...lefts].map(([l, names]) => `${l || "its default branch"} in ${names.join(", ")}`).join("; ");
+    throw new Error(`${repo.name}'s workspaces disagree on what comes before ${environment} (${said}), so Promote can't tell what to move it to: use the same environments in each`);
+  }
+  const ws = spaces[0]!;
+  if (!repo.ships) throw new Error(`${repo.name} is not shipped: say how it ships first`);
+  const branch = repo.ships === "branch";
+  if (!branch && !repo.promote) throw new Error(`${repo.name} has no promote workflow: name one in its settings, one that takes commit or version, and channel`);
+  if (!branch && new URL(url).hostname !== "github.com") throw new Error(`${repo.name} is on ${new URL(url).host}, and a promote workflow is started on GitHub alone for now`);
+  const step = ctx.registry?.[branch ? MOVE_BRANCH : DISPATCH];
+  if (!step) throw new Error(`this strut can't promote ${repo.name}: that needs strut's ${branch ? `${MOVE_BRANCH} step (stakwork/strut#1121)` : `${DISPATCH} on an admin's click (stakwork/strut#1119)`}`);
+  const env = list.environments.find((e) => e.name === environment)!;
+
+  const read = await readCells(ctx, list, [ws], url);
+  const cell = read.find((c) => c.environment === environment);
+  if (!cell?.commit) throw new Error(cell?.problem ?? `${repo.name} in ${environment} can't be read`);
+  const leftName = [...lefts.keys()][0] || undefined;
+  let to: string;
+  let version: string | undefined;
+  let ref = repo.branch;
+  if (leftName === undefined) {
+    const remote = await askRemote(ctx, url);
+    to = remote.head;
+    ref = remote.branch;
+  } else {
+    const left = read.find((c) => c.environment === leftName);
+    if (!left?.commit) throw new Error(`${repo.name} in ${leftName} can't be read${left?.problem ? `: ${left.problem}` : ""}`);
+    to = left.commit;
+    version = left.version;
+  }
+  if (to === cell.commit) throw new Error(`${repo.name} in ${environment} already runs what ${leftName ?? ref ?? "its default branch"} runs: nothing waits for it`);
+  const done = { repository: url, environment, from: cell.commit, to };
+
+  if (branch) {
+    const compared = await compareCells(ctx, list, [ws], read, { repository: url });
+    if (compared.problem) throw new Error(compared.problem);
+    const only = compared.workspaces[0]?.cells.find((c) => c.environment === environment);
+    if (!only?.only) throw new Error(only?.problem ?? `what is only on ${environment} could not be read`);
+    if (only.only.count) throw new Error(`${only.only.count} only on ${environment}: merge ${only.only.count === 1 ? "it" : "them"} into ${repo.branch ?? "the default branch"} first, or ${only.only.count === 1 ? "it goes" : "they go"}`);
+    await step.run(step.input.parse({ repo: url, branch: env.branch, from: cell.commit, to }), ctx);
+    return { ...done, branch: env.branch! };
+  }
+
+  const inputs: Record<string, string> = version ? { version } : { commit: to };
+  if (repo.ships === "image" && env.tag) inputs["channel"] = env.tag;
+  ref ??= (await askRemote(ctx, url)).branch;
+  const run = (await step.run(step.input.parse({ repo: url, workflow: repo.promote, ref, inputs }), ctx)) as { url: string; runId?: number };
+  return { ...done, ...(version ? { version } : {}), workflow: repo.promote!, url: run.url, ...(run.runId !== undefined ? { runId: run.runId } : {}) };
+}

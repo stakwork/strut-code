@@ -51,6 +51,7 @@ Keyed by `url`.
 | `problem` | Why its last check failed, in a sentence. Absent when it passed. |
 | `ships` | How it ships to an environment: `image` (a build published to a registry, run at the environment's tag), `branch` (one of its branches) or `release` (its newest version tag, such as `v1.4.0`). Absent: not shipped. |
 | `image` | Its image's address with no tag, when `ships` is `image`: `ghcr.io/acme/app`, or `acme/app` on Docker Hub. |
+| `promote` | What its CI runs to promote it, when `ships` is `image` or `release`: on GitHub a workflow's file name with a `workflow_dispatch` trigger, `promote-image.yml`. It takes `commit` (a full sha) or `version`, and for an image `channel` (the environment's tag); any other input has a default. Absent: no Promote. A branch needs none. |
 
 ### `Workspace`
 
@@ -101,6 +102,13 @@ own `cells`. Given a `repository` and a `commit` of it, such as a pull
 request's merge commit, each of its cells says whether it `has` it, and
 `commit.has` whether its default branch does: on prod, waiting, or not
 merged.
+
+Promoting moves a repository in an environment to what the environment on
+its left runs in its workspaces (`stadeum_code_promote`), refused where
+they disagree: a branch moved with git, never
+past commits only the environment has, or the `promote` workflow started,
+given `version` when the left shows one, else `commit`. Only an admin
+promotes: a job agent's call is a card an admin accepts.
 
 ### A workspace's chat
 

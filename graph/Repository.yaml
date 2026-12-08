@@ -11,6 +11,8 @@ attributes:
   ships: ?string
   # The image's address with no tag, when it ships as an image: ghcr.io/acme/app.
   image: ?string
+  # What its CI runs to promote it, for an image or releases: on GitHub a workflow's file name, promote-image.yml.
+  promote: ?string
 key_spec: url
 index: [name, url]
 title_key: name

@@ -1,9 +1,9 @@
 /**
  * A repository's code index: stadeum/code-graph's, when the box has it. The
  * index of a repository's code (its files, functions and what calls what)
- * is on unless a person turns it off, and its descriptions, written by a
- * model and so paid for, are off unless a person turns them on. The
- * repository dialog shows both as switches, with where each stands.
+ * and its descriptions, written by a model and so paid for, are each off
+ * until a person turns them on (stadeum/code-graph 0.4.0). The repository
+ * dialog shows both as switches, with where each stands.
  *
  * code-graph is another package: the app grants its two steps by a glob
  * that names each alone (app.yaml), since an install refuses a grant by
@@ -55,7 +55,7 @@ export function statusOf(url: string, raw: unknown): IndexStatus {
     estimate: num(r["estimate"]),
     spent: num(r["spent"]),
   };
-  return { url, index: r["index"] !== false, describe: r["describe"] === true, ...Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)) };
+  return { url, index: r["index"] === true, describe: r["describe"] === true, ...Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)) };
 }
 
 /** One repository's index. A box without code-graph refuses the call: then nothing is shown. */

@@ -209,6 +209,8 @@ through a new strut step, `git/move-branch` (§4, item 7).
 - While the environment has commits only it has (story 6, a fix that went
   straight to prod), Promote is refused and the list says why: "1 only on
   prod: merge it into main first". Moving would drop them. (Proposed.)
+- It reads no checks: the list of what goes is what a person looks at
+  before pressing (the owner, 2026-12-07, open question 7).
 - Our package repositories' `promote.yml` and stadeum's
   `scripts/promote.sh` stay, for a person at a terminal. Code runs
   neither.
@@ -678,6 +680,8 @@ Each runs in CI with no network beyond what the tests reach today.
    forge's, not git's. Should the list show the commit's checks (a forge's
    own step, as `github/pr-status` reads a pull request's), or is pressing
    Promote after seeing the list enough?
+   **Ruled (the owner, 2026-12-07): the list is enough** (*"Yes, list is
+   enough"*). Promote reads no checks, on any forge.
 
 ## Later: deployments, where an environment runs
 

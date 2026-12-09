@@ -36,6 +36,9 @@ export const MOST = 50;
 /** The longest `note` a workspace's Set up takes, in characters. */
 export const NOTE_MOST = 4000;
 
+/** The longest `folder` a workspace takes, in characters. */
+export const FOLDER_MOST = 1000;
+
 interface StepDef {
   input: { parse(v: unknown): unknown };
   run(cfg: unknown, ctx: unknown): Promise<unknown>;
@@ -151,6 +154,9 @@ export interface Space {
   /** What the person who set it up wrote in Set up's "Additional
    *  information", for whatever sets it up to read. */
   note?: string;
+  /** Where it is set up on the computer this strut runs on: a folder
+   *  that lasts, on a person's own machine. None on a box. */
+  folder?: string;
   /** It still carries `main`, which 0.6 and before wrote: `check` clears it. */
   oldMain?: true;
   /** The environments it uses, by name, in their order. */
@@ -227,12 +233,14 @@ export async function readList(ctx: Ctx): Promise<List> {
       const name = text(n.properties["name"]) ?? "";
       const page = pages.get(pageName(name));
       const note = text(n.properties["note"]);
+      const folder = text(n.properties["folder"]);
       return {
         ref_id: n.ref_id,
         name,
         repositories: [...(members.get(n.ref_id) ?? [])].sort(byName),
         ...(page ? { page: { name: pageName(name), ref_id: page } } : {}),
         ...(note ? { note } : {}),
+        ...(folder ? { folder } : {}),
         ...(text(n.properties["main"]) ? { oldMain: true as const } : {}),
         environments: envs.filter((e) => uses.get(n.ref_id)?.has(e.name)).map((e) => e.name),
       };
@@ -301,7 +309,13 @@ export function recentItems(list: List, chats: readonly Chat[]) {
     .sort((a, b) => (b.at ?? "").slice(0, 10).localeCompare((a.at ?? "").slice(0, 10)) || a.w.name.localeCompare(b.w.name))
     .map(({ w, at }) => ({
       name: w.name,
-      what: [at ? "you chatted about it" : "on this server", w.repositories.map((url) => url.replace(/^https:\/\//, "")).join(", ")].filter(Boolean).join("; "),
+      what: [
+        at ? "you chatted about it" : "on this server",
+        w.repositories.map((url) => url.replace(/^https:\/\//, "")).join(", "),
+        w.folder ? `set up in ${w.folder}` : "",
+      ]
+        .filter(Boolean)
+        .join("; "),
       ...(at ? { at } : {}),
     }));
 }
@@ -331,6 +345,19 @@ export function noteOf(raw: unknown): string | undefined {
   const note = raw.replace(/\r\n?/g, "\n").trim();
   if (note.length > NOTE_MOST) throw new Error(`the additional information is ${note.length} characters: at most ${NOTE_MOST} go on a workspace`);
   return note || undefined;
+}
+
+/** A workspace's `folder` as it is kept: an absolute path on the computer
+ *  this strut runs on, trimmed; null when empty, which takes it off. */
+export function folderOf(raw: unknown): string | null {
+  if (typeof raw !== "string") throw new Error("a workspace's folder is a path");
+  // Without a trailing slash, but `/` and `C:\` stay as they are.
+  const folder = raw.trim().replace(/([^:\\/])[\\/]+$/, "$1");
+  if (!folder) return null;
+  if (folder.length > FOLDER_MOST) throw new Error(`the folder is ${folder.length} characters: at most ${FOLDER_MOST}`);
+  if (/[\0-\x1f]/.test(folder)) throw new Error("a folder's path is one line");
+  if (!/^(\/|[A-Za-z]:[\\/])/.test(folder)) throw new Error(`${JSON.stringify(folder.slice(0, 100))} is not an absolute path: give the whole path, such as /Users/ada/stacks/app`);
+  return folder;
 }
 
 // ── who may make and change workspaces ────────────────────────────────────
@@ -723,6 +750,9 @@ export interface Change {
    *  whatever sets it up (`on: created: Workspace`) reads it there. Only
    *  when it is made. */
   note?: unknown;
+  /** Where it is set up on the computer this strut runs on, an absolute
+   *  path; "" takes it off. Left out, it stays as it is. */
+  folder?: unknown;
   /** A repository its person's token can't read is left out, not refused
    *  (the default workspace, from what a forge said it reaches). */
   skipRefused?: boolean;
@@ -744,6 +774,8 @@ export async function changeWorkspace(ctx: Ctx, change: Change) {
   const both = put.filter((a) => out.includes(a.url));
   if (both.length) throw new Error(`${both[0]!.url} is both put in and taken out: say one`);
   const note = noteOf(change.note);
+  // undefined: as it is; null: taken off.
+  const folder = change.folder === undefined ? undefined : folderOf(change.folder);
 
   const list = await readList(ctx);
   const space = list.workspaces.find((w) => w.name === name);
@@ -774,18 +806,19 @@ export async function changeWorkspace(ctx: Ctx, change: Change) {
   let ref = space?.ref_id;
   const created = !space;
   if (!ref) {
-    // The note in the node's first write: `on: created: Workspace` reads it there.
-    const made = await graph<Written>(ctx, "create-node", { node_type: WORKSPACE, node_data: { name, ...(note ? { note } : {}) } });
+    // The note and the folder in the node's first write: `on: created: Workspace` reads them there.
+    const made = await graph<Written>(ctx, "create-node", { node_type: WORKSPACE, node_data: { name, ...(note ? { note } : {}), ...(folder ? { folder } : {}) } });
     if (made.status === "Warning") {
       const other = list.workspaces.find((w) => w.ref_id === made.ref_id);
       throw new Error(`"${name}" can't be a workspace beside "${other?.name ?? "another"}": strut's graph keys the two names alike`);
     }
     ref = made.ref_id;
     // One deleted before comes back as new: without 0.6's `main`, and with
-    // this Set up's note, not the last one's.
+    // this Set up's note and folder, not the last one's.
     if (made.messages?.some((m) => /restored/i.test(m))) {
-      await graph(ctx, "edit-node", { ref_id: ref, properties_to_be_deleted: note ? ["main"] : ["main", "note"] }).catch(() => undefined);
-      if (note) await graph(ctx, "edit-node", { ref_id: ref, node_data: { note } });
+      const gone = ["main", ...(note ? [] : ["note"]), ...(folder ? [] : ["folder"])];
+      await graph(ctx, "edit-node", { ref_id: ref, properties_to_be_deleted: gone }).catch(() => undefined);
+      if (note || folder) await graph(ctx, "edit-node", { ref_id: ref, node_data: { ...(note ? { note } : {}), ...(folder ? { folder } : {}) } });
     }
   }
   const already = space ? holds : await membersOf(ctx, ref, list.repositories);
@@ -806,6 +839,12 @@ export async function changeWorkspace(ctx: Ctx, change: Change) {
   const self: Space = space ?? { ref_id: ref, name, repositories: [...already], environments: [] };
   const left = await takeOut(ctx, list, self, stale);
 
+  // A folder changed on one that was there: once its repositories are, so a refusal changes nothing.
+  if (space && folder !== undefined && (folder ?? undefined) !== space.folder) {
+    await graph(ctx, "edit-node", folder ? { ref_id: ref, node_data: { folder } } : { ref_id: ref, properties_to_be_deleted: ["folder"] });
+  }
+  const now = folder === undefined ? space?.folder : (folder ?? undefined);
+
   const nameOf = new Map(list.repositories.map((r) => [r.url, r.name]));
   const sorted = (urls: Iterable<string>) => [...urls].sort((a, b) => (nameOf.get(a) ?? a).localeCompare(nameOf.get(b) ?? b) || a.localeCompare(b));
   return {
@@ -816,6 +855,7 @@ export async function changeWorkspace(ctx: Ctx, change: Change) {
     removed: sorted(removing),
     new: sorted(fresh),
     left: sorted(left),
+    ...(now ? { folder: now } : {}),
     ...(skipped.length ? { skipped } : {}),
   };
 }

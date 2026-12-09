@@ -6,6 +6,10 @@ attributes:
   # reads it from its `on: created: Workspace` run. Absent when they wrote
   # nothing.
   note: ?string
+  # Where the workspace is set up on the computer this strut runs on, an
+  # absolute path: a folder that lasts, its repositories side by side in it,
+  # on a person's own machine. Absent on a box, where a pod holds it.
+  folder: ?string
   # Written by 0.6 and before, the workspace's main repository. A workspace
   # has none now: nothing writes or reads it, and `check` clears it. Kept
   # declared so nodes that still carry it read as before; a later version

@@ -38,7 +38,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { address, askRemote, defaultWorkspace, noteOf, promoteRefusal, reach, recentItems, refusal, remoteProblem, workspaceName, type Reach } from "./steps/_code.ts";
+import { address, askRemote, defaultWorkspace, folderOf, noteOf, promoteRefusal, reach, recentItems, refusal, remoteProblem, workspaceName, type Reach } from "./steps/_code.ts";
 import { addressToAdd } from "./apps/code/src/input.ts";
 import { chatAbout, lookForChat } from "./apps/code/src/chat.ts";
 import { foldersOn, ordered, readFolder, shown } from "./apps/code/src/files.ts";
@@ -250,6 +250,21 @@ describe("an address, a name and the default workspace", () => {
     ]);
     // No chats (a run that is nobody's, a strut that can't say): every one, by name.
     assert.deepEqual(recentItems(list, []).map((i) => i.name), ["alpha", "beta", "delta", "gamma"]);
+    // One set up on this computer says where, so a turn goes there.
+    const here = { repositories: [], workspaces: [{ ref_id: "w5", name: "chat", repositories: ["https://github.com/a/five"], folder: "/Users/ada/stacks/chat" }] };
+    assert.deepEqual(recentItems(here, []), [{ name: "chat", what: "on this server; github.com/a/five; set up in /Users/ada/stacks/chat" }]);
+  });
+
+  it("keeps a workspace's folder as an absolute path, one line, with no trailing slash", () => {
+    assert.equal(folderOf("  /Users/ada/stacks/chat/ "), "/Users/ada/stacks/chat");
+    assert.equal(folderOf("/"), "/");
+    assert.equal(folderOf("C:\\stacks\\chat\\"), "C:\\stacks\\chat");
+    assert.equal(folderOf("C:\\"), "C:\\");
+    for (const none of ["", "   "]) assert.equal(folderOf(none), null, JSON.stringify(none));
+    for (const relative of ["stacks/chat", "~/stacks/chat", "./chat", "$HOME/chat"]) assert.throws(() => folderOf(relative), /is not an absolute path/, relative);
+    assert.throws(() => folderOf("/a\n/b"), /one line/);
+    assert.throws(() => folderOf(`/${"a".repeat(1000)}`), /1001 characters: at most 1000/);
+    assert.throws(() => folderOf(42), /a workspace's folder is a path/);
   });
 
   it("finds the viewer's chat about a workspace by its node, and none on a strut that doesn't know about", async () => {
@@ -1040,7 +1055,7 @@ describe("stadeum/code on strut", { timeout: 300_000 }, () => {
     const { packages } = await (await strut.app.request("/packages")).json();
     const pkg = packages.find((p: any) => p.package === "stadeum/code");
     assert.ok(pkg, "installed");
-    assert.equal(pkg.version, "0.13.2");
+    assert.equal(pkg.version, "0.14.0");
     assert.equal(pkg.requires?.binaries, undefined, "it runs no git of its own");
     const job = await strut.workspace.getWorkflow("job");
     for (const t of ["stadeum/code/repositories", "stadeum/code/workspace", "stadeum/code/environments", "stadeum/code/environment", "stadeum/code/ships", "stadeum/code/promote", "git/push", "git/pull-request"]) assert.ok(job.params.tools.includes(t), `the job agent is granted ${t}`);
@@ -1192,6 +1207,42 @@ describe("stadeum/code on strut", { timeout: 300_000 }, () => {
     await made(ada(), { name: "noted", repositories: [CODE], create: true, note: "Run the lab's app first." });
     assert.equal((await space("noted"))?.note, "Run the lab's app first.");
     assert.deepEqual((await ada()("stadeum/code/delete", { workspace: "noted" })).result, { deleted: "noted", left: [] });
+    assert.deepEqual(await list(), before);
+  });
+
+  it("keeps where a workspace is set up on this computer, from its making or after, and says so in Recent Work", async () => {
+    const before = await list();
+    // A relative path is refused, and nothing is made.
+    assert.match((await make(ada(), { name: "stack", repositories: [CODE], create: true, folder: "stacks/chat" })).error ?? "", /is not an absolute path/);
+    assert.deepEqual(await list(), before);
+
+    // From its first write, where `on: created: Workspace` reads it.
+    const out = await made(ada(), { name: "stack", repositories: [CODE], create: true, folder: "/Users/ada/stacks/chat/" });
+    assert.deepEqual(out, { workspace: "stack", created: true, repositories: [CODE], added: [CODE], removed: [], new: [], left: [], folder: "/Users/ada/stacks/chat" });
+    assert.deepEqual(await space("stack"), { name: "stack", repositories: [CODE], folder: "/Users/ada/stacks/chat" });
+    const ref = (await refOf("Workspace", { name: "stack" }))!;
+    const [setup] = await setups(ref);
+    assert.equal(setup.output.properties.folder, "/Users/ada/stacks/chat");
+    const line = (await once("recent-stack", "stadeum/code/recent", {}, "ada")).items.find((i: { name: string }) => i.name === "stack");
+    assert.match(line.what, /; set up in \/Users\/ada\/stacks\/chat$/);
+
+    // Moved with nothing else changed, then taken off.
+    assert.equal((await made(ada(), { name: "stack", folder: "/Users/ada/stacks/chat2" })).folder, "/Users/ada/stacks/chat2");
+    assert.equal((await space("stack"))?.folder, "/Users/ada/stacks/chat2");
+    assert.equal((await made(ada(), { name: "stack", repositories: [CODE] })).folder, "/Users/ada/stacks/chat2", "kept when not given");
+    assert.equal((await made(ada(), { name: "stack", folder: "" })).folder, undefined);
+    assert.deepEqual(await space("stack"), { name: "stack", repositories: [CODE] });
+
+    // A refused repository changes nothing, the folder included.
+    assert.match((await make(ada(), { name: "stack", repositories: [MISSING], folder: "/x" })).error ?? "", /you have no access to it/);
+    assert.equal((await space("stack"))?.folder, undefined);
+
+    // Made again after a delete, it has no folder from before.
+    await made(ada(), { name: "stack", folder: "/Users/ada/stacks/chat" });
+    assert.deepEqual((await ada()("stadeum/code/delete", { workspace: "stack" })).result, { deleted: "stack", left: [] });
+    await made(ada(), { name: "stack", repositories: [CODE], create: true });
+    assert.deepEqual(await space("stack"), { name: "stack", repositories: [CODE] });
+    await ada()("stadeum/code/delete", { workspace: "stack" });
     assert.deepEqual(await list(), before);
   });
 

@@ -187,7 +187,9 @@ names a read step. This one's is `Recent Workspaces`, whose `step`,
   `conversation/list`, each chat's `about`), and `at` is the newest. Then
   the rest by name.
 - **Where one is set up on this computer,** `set up in <folder>`, when
-  it has a `folder` (below), so a turn works there.
+  it has a `folder` (below), so a turn works there. The page's own text
+  leaves it out: every box shows that text in every turn, and a box
+  never has a folder.
 - **Ordered by the day alone,** which is what strut shows. Strut sends the
   section again only when its text changes, so a chat later the same day
   sends nothing new.

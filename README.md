@@ -217,7 +217,12 @@ it acts:
    root, and the docs they point to): strut's own agent loads neither by
    itself, and a job that never read strut's once wrote a model's
    wording into code its `AGENTS.md` keeps on Concept pages.
-2. **Pod or checkout**, decided before the work is planned. A pod
+2. **Where it runs**, decided before the work is planned. A workspace
+   holding the repository that has a `folder` is set up on this
+   computer: the agent works as the `Local Stack` page says (the
+   `stadeum/local-stacks` package, for a strut on a person's own
+   machine), in worktrees of its own beside the person's clones, so
+   several jobs work at once. Else a pod
    whenever a ready workspace holds the repository, however small the
    change, so the person sees it working (the owner's rule, 2026-11-25:
    a small visual change came back from a checkout untested, where a
@@ -377,6 +382,14 @@ each environment runs (the boxes on each tag) comes later.
 
 ## Versions
 
+- **0.15.0** The `Code Change` page's section 2 is now **Where it
+  runs**: a workspace holding the repository that has a `folder` sends
+  the job to the `Local Stack` page. To stay under strut's 6,000
+  characters for a kind's page (5,992 now), it drops wording said
+  elsewhere: what `reachable` is (the tool says), that `git_pull_request`
+  opens as the person (the page's first line says), and an example. The
+  `repositories` tool lists a workspace's `folder` in its output and
+  description (the value was already there).
 - **0.14.0** A workspace's `folder`: where it is set up on the computer
   strut runs on, when that is a person's own (an absolute path, a folder
   that lasts with its repositories side by side). `stadeum/code/workspace`

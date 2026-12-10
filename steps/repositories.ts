@@ -7,7 +7,8 @@ export default defineStep({
     "The box's workspaces and their repositories, and what each forge's token reaches as you. " +
     "Each workspace: its `name` (what a pod is claimed for), its `repositories`' urls, its `page` once it has been baked: " +
     "the Concept `<name> workspace`, a diagram of its systems and how they connect, the system in words and how to run it; " +
-    "its `note`, what the person who set it up wrote for its setup; and the `environments` it uses (what each runs: stadeum_code_environments). " +
+    "its `note`, what the person who set it up wrote for its setup; its `folder` when it is set up on this computer, where its repositories and their stack are; " +
+    "and the `environments` it uses (what each runs: stadeum_code_environments). " +
     "Each repository the box holds: its https `url`, `name`, default `branch`, the `head` commit last seen on it, when it was `checked`, the commit last `ingested`, " +
     "a `problem` when its last check failed, how it `ships` to an environment (its `image`, and the workflow that `promote`s it), and the `workspaces` it is in. " +
     "`reachable`: every repository the forges' tokens reach as you (strut's git/repositories), whether or not the box holds it, each with its `url`, `name`, " +
@@ -40,6 +41,7 @@ export default defineStep({
         name: z.string(),
         repositories: z.array(z.string()),
         note: z.string().optional().describe("What the person who set it up wrote in Set up's Additional information"),
+        folder: z.string().optional().describe("Where it is set up on this computer, when it is: the folder its repositories and their stack are in"),
         page: z.object({ name: z.string(), ref_id: z.string() }).optional().describe("Its page, the Concept `<name> workspace`: absent until the workspace is baked."),
         environments: z.array(z.string()).optional().describe("The environments it uses, by name, in their order: what each runs is stadeum_code_environments'"),
       }),

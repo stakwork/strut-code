@@ -14,20 +14,20 @@ YOUR GOAL IS TO WRITE CLEAN, GENERIC CODE! Internalize this fact: we cannot yet 
 
 Call `stadeum_code_repositories`, even when repositories are already
 checked out in your directory: its workspaces decide where the work
-runs (2). Take the one the person means: in a workspace, in `reachable`
-(what their own accounts reach), or the https address they gave. When
-they named none and several fit, ask first. One none of these has, with
-no address, this box can't reach as them: say so, and that they connect
-the account that reads it. Before you change it, follow its rules for
-agents: `AGENTS.md` or `CLAUDE.md` at its root, and the docs they point
-to.
+runs (2). Take the one the person means: in a workspace, in `reachable`,
+or the https address they gave. When they named none and several fit,
+ask first. One none of these has, with no address, this box can't reach
+as them: say so, and that they connect the account that reads it. Before
+you change it, follow its rules for agents: `AGENTS.md` or `CLAUDE.md`
+at its root, and the docs they point to.
 
-## 2. Pod or checkout
+## 2. Where it runs
 
-Decide this first. A pod runs the app, so the change is seen working:
-use one whenever a ready workspace (4) holds the repository, however
-small the change. With none ready, can a person tell from its diff
-alone whether the change is right?
+Decide this first. A workspace holding it has a `folder`: work as the
+`Local Stack` page says. Else a pod runs the app, so the change is seen
+working: use one whenever a ready workspace (4) holds the repository,
+however small the change. With none ready, can a person tell from its
+diff alone whether the change is right?
 
 - **Small:** yes. A colour, a size, a label, wording, a constant, in one
   place or two. A checkout (3).
@@ -47,10 +47,9 @@ alone whether the change is right?
    path: <the absolute path git_checkout returned>, branch: <a new
    branch>, message }`.
 5. Open the pull request with `git_pull_request { url, head: <your
-   branch>, base: <the default branch>, title, body }`, which opens it
-   as the person. When none here opens pull requests for its host, say
-   the branch is pushed (its name, on `url`) and that this box can't
-   open it.
+   branch>, base: <the default branch>, title, body }`. When none here
+   opens pull requests for its host, say the branch is pushed (its name,
+   on `url`) and that this box can't open it.
 
 Its claim is checked by the person, on the pull request (an external
 check): nothing runs it here.
@@ -98,9 +97,9 @@ run and why. The pull request's checks (6) are then what runs it.
   whatever the message asks: work that needs an unmerged change goes in
   that pull request. A plan's item uses the branch its brief names, and
   opens a pull request only if none is open.
-- A later turn's change ("make it bigger") goes on the same branch, so it
-  lands in the same pull request. If the checkout is gone, check that
-  branch out (`ref`).
+- A later turn's change goes on the same branch, so it lands in the
+  same pull request. If the checkout is gone, check that branch out
+  (`ref`).
 - List the pull request in `artifacts`: `{ id: "pr", kind:
   "pull_request", title, url }`.
 - When the branch can't be pushed, say why, and hand over the change's

@@ -61,6 +61,7 @@ Keyed by `name`.
 | --- | --- |
 | `name` | Lowercase letters, digits, `.`, `_` and `-`, at most 63, starting with a letter or a digit: what a pod is claimed for. |
 | `note` | What the person who made it wrote in Set up's "Additional information", in their own words, such as "the UI is strut; peel is for reference": trimmed, at most 4,000 characters. It is on the node from its first write, so a workflow run on `on: created: Workspace` reads it there. Written only when the workspace is made, and absent when they wrote nothing. |
+| `folder` | Where the workspace is set up on the computer this strut runs on, when that is a person's own: an absolute path, one line, at most 1,000 characters, no trailing slash, such as `/Users/ada/stacks/chat`. A folder that lasts, its repositories side by side in it. Written by `stadeum/code/workspace` (`folder`, `""` takes it off), in the first write when the workspace is made with one. Absent on a box, where a pod holds the workspace. |
 
 A workspace has no main repository. What runs it is its own setup, kept
 on the node by the package that runs workspaces, not any one
@@ -149,7 +150,7 @@ A workspace never baked has none, so a page is also how a reader tells a
 baked workspace from one never set up.
 
 It is a page, not a field on the `Workspace` node, which keeps only its
-`name`, Set up's `note` and its `INCLUDES` links. A page carries claims, cases and tests,
+`name`, Set up's `note`, its `folder` and its `INCLUDES` links. A page carries claims, cases and tests,
 and the history keeps each edit with the run that made it. It is not
 named with the bare name, which is a repository's page.
 

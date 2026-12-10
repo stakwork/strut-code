@@ -140,7 +140,7 @@ How it holds together:
   other packages keep on it (pods' `.pod/`, as files on the node) stays,
   and its page takes the new name.
 - **A workspace's page is a Concept, not a field.** The `Workspace` node
-  keeps its `name`, Set up's `note` and its `INCLUDES` links alone. What its systems are and
+  keeps its `name`, Set up's `note`, its `folder` and its `INCLUDES` links alone. What its systems are and
   how they connect is the Concept `<workspace> workspace` (`hive
   workspace`), which `stadeum/pods` writes at the bake, under `Codebase`
   and `Pod`: a Mermaid diagram, the system in words, how to run it. Only a
@@ -186,6 +186,10 @@ names a read step. This one's is `Recent Workspaces`, whose `step`,
   is the one the package that sets it up starts at Set up (strut's
   `conversation/list`, each chat's `about`), and `at` is the newest. Then
   the rest by name.
+- **Where one is set up on this computer,** `set up in <folder>`, when
+  it has a `folder` (below), so a turn works there. The page's own text
+  leaves it out: every box shows that text in every turn, and a box
+  never has a folder.
 - **Ordered by the day alone,** which is what strut shows. Strut sends the
   section again only when its text changes, so a chat later the same day
   sends nothing new.
@@ -373,6 +377,12 @@ each environment runs (the boxes on each tag) comes later.
 
 ## Versions
 
+- **0.14.0** A workspace's `folder`: where it is set up on the computer
+  strut runs on, when that is a person's own (an absolute path, a folder
+  that lasts with its repositories side by side). `stadeum/code/workspace`
+  takes it (`""` takes it off), in the first write when the workspace is
+  made with one, and `Recent Workspaces` says `set up in <folder>`, so
+  every turn knows where each one is. A box leaves it empty.
 - **0.13.2** **Index its code** reads as off unless code-graph says it is
   on: from stadeum/code-graph 0.4.0 a repository is indexed only once a
   person turns it on, and one over its size limit says "too large to

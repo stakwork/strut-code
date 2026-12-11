@@ -1,9 +1,11 @@
 /**
- * A repository's code index: stadeum/code-graph's, when the box has it. The
- * index of a repository's code (its files, functions and what calls what)
- * and its descriptions, written by a model and so paid for, are each off
- * until a person turns them on (stadeum/code-graph 0.4.0). The repository
- * dialog shows both as switches, with where each stands.
+ * A repository's code index: stadeum/code-graph's, when the box has it. A
+ * Concept of the repository's own, written by a model from its docs
+ * (stadeum/code-graph 0.7.0), the index of its code (its files, functions
+ * and what calls what) and its descriptions, written by a model and so
+ * paid for, are each off until a person turns them on (stadeum/code-graph
+ * 0.4.0). The repository dialog shows each as a switch, with where it
+ * stands: its Concept first, as a code-graph from before 0.7.0 has none.
  *
  * code-graph is another package: the app grants its two steps by a glob
  * that names each alone (app.yaml), since an install refuses a grant by
@@ -21,9 +23,15 @@ export const INDEX_SETTINGS = "stadeum/code-graph/settings";
 /** One repository's index as code-graph answers it. */
 export interface IndexStatus {
   url: string;
+  /** It has a Concept of its own, `owner/repo`. Absent from a code-graph from before 0.7.0, which has no such switch. */
+  document?: boolean;
   /** Its code is indexed, and described as it changes. */
   index: boolean;
   describe: boolean;
+  /** The commit its Concept's files were read at, its Concept's name once written, and whether someone edited it since. */
+  documented?: string;
+  concept?: string;
+  edited?: true;
   /** The commit the index is of, and how many nodes it holds. */
   commit?: string;
   nodes?: number;
@@ -47,6 +55,10 @@ const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : u
 export function statusOf(url: string, raw: unknown): IndexStatus {
   const r = (raw ?? {}) as Record<string, unknown>;
   const fields = {
+    document: typeof r["document"] === "boolean" ? r["document"] : undefined,
+    documented: str(r["documented"]),
+    concept: str(r["concept"]),
+    edited: r["edited"] === true ? (true as const) : undefined,
     commit: str(r["commit"]),
     nodes: num(r["nodes"]),
     failed: str(r["failed"]),
@@ -74,8 +86,8 @@ export async function readIndex(run: Run, url: string): Promise<IndexRead> {
   return { status: statusOf(url, raw), ...(problem ? { problem } : {}) };
 }
 
-/** Turn a repository's index or its descriptions on or off: what it is now. Throws what code-graph refused. */
-export async function changeIndex(run: Run, url: string, set: { index?: boolean; describe?: boolean }): Promise<IndexStatus> {
+/** Turn a repository's Concept, its index or its descriptions on or off: what it is now. Throws what code-graph refused. */
+export async function changeIndex(run: Run, url: string, set: { document?: boolean; index?: boolean; describe?: boolean }): Promise<IndexStatus> {
   return statusOf(url, await run(INDEX_SETTINGS, { repository: url, ...set }));
 }
 
@@ -88,6 +100,14 @@ export const dollars = (n: number) => (n < 0.01 ? "under $0.01" : n < 10 ? `$${n
 export interface Line {
   text: string;
   error?: true;
+}
+
+/** Where the repository's Concept stands, under its switch. */
+export function documentLine(s: IndexStatus): Line | undefined {
+  if (!s.document) return undefined;
+  if (s.edited) return { text: "Edited by someone, so left as it is" };
+  if (s.concept) return { text: `${s.concept}${s.documented ? `, at ${short(s.documented)}` : ""}` };
+  return { text: "Waiting to be documented" };
 }
 
 /** Where the index stands, under its switch. `problem`: why the box indexes nothing. */

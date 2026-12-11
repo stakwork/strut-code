@@ -23,7 +23,7 @@ grants:
   # change them, as the viewer, behind Edit environments. `promote` is an
   # admin's Promote in the list of what waits: the step refuses anyone else.
   # stadeum/code-graph's `indexes` and `settings`, when the box has that
-  # package, read and set a repository's code index and its descriptions in
+  # package, read and set a repository's own Concept, its code index and its descriptions in
   # its settings (src/code-index.ts). Each is granted by a glob that names it
   # alone: an install refuses a grant by full type of a step the box does not
   # have, and code-graph is another package, so this one must install

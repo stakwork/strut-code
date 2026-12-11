@@ -44,7 +44,7 @@ import { chatAbout, lookForChat } from "./apps/code/src/chat.ts";
 import { foldersOn, ordered, readFolder, shown } from "./apps/code/src/files.ts";
 import { branchOf, changeOf, compareCells, compareVersions, environmentName, imageAddress, NO_COMPARE, newestRelease, readCells, registryOf, tagOf, versionOf, type Cell as ReadCell } from "./steps/_environments.ts";
 import { ago, countOf, notes, promotes, shipsConfig, summary, table, type EnvRead } from "./apps/code/src/cells.ts";
-import { changeIndex, describeLine, dollars, indexLine, readIndex, statusOf as indexStatusOf } from "./apps/code/src/code-index.ts";
+import { changeIndex, describeLine, documentLine, dollars, indexLine, readIndex, statusOf as indexStatusOf } from "./apps/code/src/code-index.ts";
 
 const STRUT = resolve(process.env["STRUT_DIR"] ?? "../strut");
 // Nobody's token: not this machine's, not its git's. github.com is read with none.
@@ -369,6 +369,10 @@ describe("a repository's code index, as its settings show it", () => {
     // The box's own problem comes beside it.
     const none = await readIndex(async () => ({ repositories: [{ url: URL, index: true, describe: false }], problem: "stakgraph is not on this server's PATH" }), URL);
     assert.equal("status" in none && none.problem, "stakgraph is not on this server's PATH");
+    // A code-graph from 0.7.0 says whether the repository has a Concept of its own; an older one says nothing, and the switch is not shown.
+    const documented = await readIndex(async () => ({ repositories: [{ url: URL, document: true, index: false, describe: false, documented: "d".repeat(40), concept: "acme/app" }] }), URL);
+    assert.deepEqual(documented, { status: { url: URL, document: true, index: false, describe: false, documented: "d".repeat(40), concept: "acme/app" } });
+    assert.equal("status" in read && read.status.document, undefined);
   });
 
   it("turns one on or off with code-graph's settings, as the repository", async () => {
@@ -376,6 +380,15 @@ describe("a repository's code index, as its settings show it", () => {
     const now = await changeIndex(async (type, config) => (calls.push([type, config]), { url: URL, index: true, describe: true }), URL, { describe: true });
     assert.deepEqual(calls, [["stadeum/code-graph/settings", { repository: URL, describe: true }]]);
     assert.deepEqual(now, { url: URL, index: true, describe: true });
+  });
+
+  it("says where the repository's Concept stands under its switch", () => {
+    const s = (fields: Record<string, unknown>) => indexStatusOf(URL, { document: true, index: false, describe: false, ...fields });
+    assert.equal(documentLine(s({ document: false })), undefined);
+    assert.equal(documentLine(indexStatusOf(URL, { index: true, describe: false })), undefined, "a code-graph with no such switch");
+    assert.deepEqual(documentLine(s({})), { text: "Waiting to be documented" });
+    assert.deepEqual(documentLine(s({ concept: "acme/app", documented: "1995a69838b712c9d5a4" })), { text: "acme/app, at 1995a69" });
+    assert.deepEqual(documentLine(s({ documented: "1995a69838b712c9d5a4", edited: true })), { text: "Edited by someone, so left as it is" });
   });
 
   it("says where the index stands under its switch", () => {
@@ -1055,7 +1068,7 @@ describe("stadeum/code on strut", { timeout: 300_000 }, () => {
     const { packages } = await (await strut.app.request("/packages")).json();
     const pkg = packages.find((p: any) => p.package === "stadeum/code");
     assert.ok(pkg, "installed");
-    assert.equal(pkg.version, "0.15.0");
+    assert.equal(pkg.version, "0.16.0");
     assert.equal(pkg.requires?.binaries, undefined, "it runs no git of its own");
     const job = await strut.workspace.getWorkflow("job");
     for (const t of ["stadeum/code/repositories", "stadeum/code/workspace", "stadeum/code/environments", "stadeum/code/environment", "stadeum/code/ships", "stadeum/code/promote", "git/push", "git/pull-request"]) assert.ok(job.params.tools.includes(t), `the job agent is granted ${t}`);

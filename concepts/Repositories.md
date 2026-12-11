@@ -151,8 +151,10 @@ baked workspace from one never set up.
 
 It is a page, not a field on the `Workspace` node, which keeps only its
 `name`, Set up's `note`, its `folder` and its `INCLUDES` links. A page carries claims, cases and tests,
-and the history keeps each edit with the run that made it. It is not
-named with the bare name, which is a repository's page.
+and the history keeps each edit with the run that made it. A
+repository's own page is `owner/repo` (`stakwork/strut`), under
+`Codebase` and under each of its workspaces' pages: `stadeum/code-graph`
+writes it when the repository's **Document it** switch is on.
 
 To read it, open the Concept by that name (`graph_graph_get { node_type:
 "Concept", name: "hive workspace" }`). The `repositories` tool gives a

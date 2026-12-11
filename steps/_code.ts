@@ -25,8 +25,8 @@ export type Ships = (typeof SHIPS)[number];
 export const WORKSPACE_NAME = /^[a-z0-9][a-z0-9._-]{0,62}$/;
 
 /** A workspace's page: the Concept `<workspace> workspace`, which
- *  stadeum/pods writes at the bake. Not the bare name: that is a
- *  repository's page. */
+ *  stadeum/pods writes at the bake. A repository's page is `owner/repo`,
+ *  stadeum/code-graph's. */
 export const CONCEPT = "Concept";
 export const pageName = (workspace: string) => `${workspace} workspace`;
 

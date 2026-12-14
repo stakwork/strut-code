@@ -111,16 +111,12 @@ run and why. The pull request's checks (6) are then what runs it.
 
 ## 6. The pull request's checks
 
-The repository's CI runs the change too, including what nothing here
-can. Once the pull request is open, read its checks with your tool for
-its host (`github_pr_status` for github.com):
-
-- Still running when you're done: say so, with the link. Don't wait on
-  them. If they fail later, strut sends you one turn to fix them ("Strut
-  sent this when the checks finished"), and its end reaches the person.
-- Failed: it's yours. Read why (`logs: true`), fix it on the same branch,
-  push, and say what failed and what you changed.
-- Passed: say what they ran. The change is tested only by what you saw
-  pass, here or there.
+The repository's CI runs the change too. The person watches its checks
+on the pull request: once it is open, list it and end the turn. Never
+wait on them (no sleep, no polling, no reading their status again), and
+never make them a claim or a check of the job. If they fail, strut
+sends one turn: read why (`github_pr_status` with `logs: true` for
+github.com), fix it on the same branch, push, say what failed and what
+you changed, and end the turn again.
 
 What reviewers said on the pull request is `github_fetch_pr`'s.

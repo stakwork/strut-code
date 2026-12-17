@@ -44,7 +44,7 @@ import { chatAbout, lookForChat } from "./apps/code/src/chat.ts";
 import { foldersOn, ordered, readFolder, shown } from "./apps/code/src/files.ts";
 import { branchOf, changeOf, compareCells, compareVersions, environmentName, imageAddress, NO_COMPARE, newestRelease, readCells, registryOf, tagOf, versionOf, type Cell as ReadCell } from "./steps/_environments.ts";
 import { ago, countOf, notes, promotes, shipsConfig, summary, table, type EnvRead } from "./apps/code/src/cells.ts";
-import { changeIndex, describeLine, documentLine, dollars, featuresLine, indexLine, readIndex, statusOf as indexStatusOf } from "./apps/code/src/code-index.ts";
+import { changeIndex, describeLine, documentLine, dollars, featuresLine, featuresSwitch, indexLine, readIndex, statusOf as indexStatusOf } from "./apps/code/src/code-index.ts";
 
 const STRUT = resolve(process.env["STRUT_DIR"] ?? "../strut");
 // Nobody's token: not this machine's, not its git's. github.com is read with none.
@@ -440,6 +440,14 @@ describe("a repository's code index, as its settings show it", () => {
     assert.deepEqual(featuresLine(s({ features: false, document: false }), now), { text: "Turns Document it on too" });
     assert.equal(featuresLine(s({ features: false }), now), undefined);
     assert.equal(featuresLine(s({ features: false, index: false, document: false }), now), undefined);
+  });
+
+  it("asks how its features' first list is made only until it is made, and flipped off while asking only stops asking", () => {
+    const s = (fields: Record<string, unknown>) => indexStatusOf(URL, { document: true, index: true, describe: false, ...fields });
+    assert.equal(featuresSwitch(s({ features: false }), true, false), "ask", "never listed: how far back and how detailed, first");
+    assert.deepEqual(featuresSwitch(s({ features: false, swept: "2026-12-15T12:00:00Z", feature_count: 12 }), true, false), { features: true }, "listed once: code-graph reads the two no more");
+    assert.equal(featuresSwitch(s({ features: false }), false, true), "close", "nothing was turned on");
+    assert.deepEqual(featuresSwitch(s({ features: true, swept: "2026-12-15T12:00:00Z" }), false, false), { features: false });
   });
 
   it("says where the repository's Concept stands under its switch", () => {

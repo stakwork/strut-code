@@ -4,8 +4,8 @@
 // first, saved with Save. Its code index (stadeum/code-graph, when the box
 // has it: ./code-index.ts) is the second, switches that act at once: its
 // Concept, its index, its descriptions and its features. Turning its
-// features on first asks how far back their first list reads and how
-// detailed it is.
+// features on asks first how far back their first list reads and how
+// detailed it is, until that list is made.
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStrutClient } from "@strut/kit";
@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Switch } from "@/components/ui/switch";
 import { takesPromote, type Ships } from "./cells";
-import { changeIndex, describeLine, documentLine, featuresLine, indexLine, readIndex, type Detail, type IndexRead, type Line, type Switches } from "./code-index";
+import { changeIndex, describeLine, documentLine, featuresLine, featuresSwitch, indexLine, readIndex, type Detail, type IndexRead, type Line, type Switches } from "./code-index";
 
 export const SHIPS = "stadeum/code/ships";
 
@@ -122,7 +122,11 @@ function CodeIndex({ url }: { url: string }) {
           label="Map its features"
           checked={status.features || choosing}
           disabled={saving || !status.index}
-          onChange={(features) => (features ? setChoosing(true) : void change({ features }))}
+          onChange={(on) => {
+            const next = featuresSwitch(status, on, choosing);
+            if (next === "ask" || next === "close") setChoosing(next === "ask");
+            else void change(next);
+          }}
           line={featuresLine(status)}
         />
       )}

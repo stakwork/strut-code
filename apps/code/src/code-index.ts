@@ -184,3 +184,14 @@ export function featuresLine(s: IndexStatus, now = Date.now()): Line | undefined
   if (s.index && s.document === false) return { text: "Turns Document it on too" };
   return undefined;
 }
+
+/**
+ * What flipping Map its features does. On: ask first how far back and how
+ * detailed their first list is ("ask"), or, once that list is made (it has
+ * `swept`, and code-graph reads the two no more), turn them on. Off while
+ * that is asked: nothing was turned on, so only stop asking ("close").
+ */
+export function featuresSwitch(s: IndexStatus, on: boolean, asking: boolean): "ask" | "close" | Switches {
+  if (!on) return asking ? "close" : { features: false };
+  return s.swept ? { features: true } : "ask";
+}

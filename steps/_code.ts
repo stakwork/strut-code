@@ -285,8 +285,9 @@ export function view(list: List) {
 // ── strut's Recent Work ───────────────────────────────────────────────────
 
 /** One of a person's chats, as strut's `conversation/list` gives it: the
- *  node it is about, when a package started it about one, and when it last
- *  changed. */
+ *  nodes it is about (their ref_ids; one ref_id from a strut before chats
+ *  linked to any node), when a package started it about one, and when it
+ *  last changed. */
 export interface Chat {
   about?: unknown;
   updatedAt?: unknown;
@@ -301,8 +302,10 @@ export interface Chat {
 export function recentItems(list: List, chats: readonly Chat[]) {
   const last = new Map<string, string>();
   for (const c of chats) {
-    if (typeof c.about !== "string" || typeof c.updatedAt !== "string") continue;
-    if (c.updatedAt > (last.get(c.about) ?? "")) last.set(c.about, c.updatedAt);
+    if (typeof c.updatedAt !== "string") continue;
+    for (const about of Array.isArray(c.about) ? c.about : [c.about]) {
+      if (typeof about === "string" && c.updatedAt > (last.get(about) ?? "")) last.set(about, c.updatedAt);
+    }
   }
   return list.workspaces
     .map((w) => ({ w, at: last.get(w.ref_id) }))

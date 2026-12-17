@@ -44,7 +44,7 @@ import { chatAbout, lookForChat } from "./apps/code/src/chat.ts";
 import { foldersOn, ordered, readFolder, shown } from "./apps/code/src/files.ts";
 import { branchOf, changeOf, compareCells, compareVersions, environmentName, imageAddress, NO_COMPARE, newestRelease, readCells, registryOf, tagOf, versionOf, type Cell as ReadCell } from "./steps/_environments.ts";
 import { ago, countOf, notes, promotes, shipsConfig, summary, table, type EnvRead } from "./apps/code/src/cells.ts";
-import { changeIndex, describeLine, documentLine, dollars, indexLine, readIndex, statusOf as indexStatusOf } from "./apps/code/src/code-index.ts";
+import { changeIndex, describeLine, documentLine, dollars, featuresLine, featuresSwitch, indexLine, readIndex, statusOf as indexStatusOf } from "./apps/code/src/code-index.ts";
 
 const STRUT = resolve(process.env["STRUT_DIR"] ?? "../strut");
 // Nobody's token: not this machine's, not its git's. github.com is read with none.
@@ -231,16 +231,18 @@ describe("an address, a name and the default workspace", () => {
         { ref_id: "w4", name: "delta", repositories: [] },
       ],
     };
+    // Strut lists the nodes a chat is about; one from before chats linked to any node says one ref_id.
     const chats = [
-      { about: "w3", updatedAt: "2026-11-20T09:00:00.000Z" },
+      { about: ["w3"], updatedAt: "2026-11-20T09:00:00.000Z" },
       { about: "w3", updatedAt: "2026-11-25T09:00:00.000Z" },
       // The same day: by name, so a later chat that day changes nothing strut shows.
-      { about: "w2", updatedAt: "2026-11-24T23:00:00.000Z" },
-      { about: "w1", updatedAt: "2026-11-24T01:00:00.000Z" },
+      { about: ["w2"], updatedAt: "2026-11-24T23:00:00.000Z" },
+      { about: ["elsewhere", "w1"], updatedAt: "2026-11-24T01:00:00.000Z" },
       // About no workspace here, about nothing, or with no time: not one of these.
-      { about: "elsewhere", updatedAt: "2026-11-26T00:00:00.000Z" },
+      { about: ["elsewhere"], updatedAt: "2026-11-26T00:00:00.000Z" },
+      { about: [], updatedAt: "2026-11-26T00:00:00.000Z" },
       { updatedAt: "2026-11-26T00:00:00.000Z" },
-      { about: "w4" },
+      { about: ["w4"] },
     ];
     assert.deepEqual(recentItems(list, chats), [
       { name: "gamma", what: "you chatted about it; github.com/a/four", at: "2026-11-25T09:00:00.000Z" },
@@ -276,11 +278,13 @@ describe("an address, a name and the default workspace", () => {
       return out;
     };
     const ws = "ref-ws";
-    assert.deepEqual(await chatAbout(answering({ conversations: [{ id: "ada/1", title: "Set up team", about: ws }] }), ws), { session: "ada/1", title: "Set up team" });
+    assert.deepEqual(await chatAbout(answering({ conversations: [{ id: "ada/1", title: "Set up team", about: ["another", ws] }] }), ws), { session: "ada/1", title: "Set up team" });
     assert.deepEqual(asked.at(-1), { about: ws, limit: 1 }, "the newest about it");
+    // A strut from before chats linked to any node names the one node.
+    assert.deepEqual(await chatAbout(answering({ conversations: [{ id: "ada/1", about: ws }] }), ws), { session: "ada/1" });
     assert.deepEqual(await chatAbout(answering({ conversations: [] }), ws), { none: true });
     // A strut that ignores `about` answers every chat of the viewer's: none is about it.
-    assert.deepEqual(await chatAbout(answering({ conversations: [{ id: "ada/2", title: "Lunch" }, { id: "ada/3", about: "another" }] }), ws), { none: true });
+    assert.deepEqual(await chatAbout(answering({ conversations: [{ id: "ada/2", title: "Lunch" }, { id: "ada/3", about: ["another"] }, { id: "ada/4", about: "another" }] }), ws), { none: true });
     // One that refuses a package's page, or answers nothing like a list: it can't say.
     const refused = await chatAbout(answering(new Error("conversation/* steps are not available to an app's page")), ws);
     assert.match("unsupported" in refused ? refused.unsupported : "", /not available to an app's page/);
@@ -380,6 +384,70 @@ describe("a repository's code index, as its settings show it", () => {
     const now = await changeIndex(async (type, config) => (calls.push([type, config]), { url: URL, index: true, describe: true }), URL, { describe: true });
     assert.deepEqual(calls, [["stadeum/code-graph/settings", { repository: URL, describe: true }]]);
     assert.deepEqual(now, { url: URL, index: true, describe: true });
+  });
+
+  it("reads whether its features are mapped, and how far, from a code-graph that has them", async () => {
+    // A code-graph from 0.8.0 answers `features`, which shows the switch; an older one says nothing, and the switch is not shown.
+    const answer = { url: URL, document: true, index: true, describe: false, features: true, feature_count: 12, swept: "2026-12-15T12:00:00Z", changes_left: 30, features_spent: 1.2 };
+    assert.deepEqual(await readIndex(async () => ({ repositories: [answer] }), URL), { status: answer });
+    const off = await readIndex(async () => ({ repositories: [{ url: URL, index: false, describe: false, features: false }] }), URL);
+    assert.equal("status" in off && off.status.features, false, "off is still a switch to show");
+    const older = await readIndex(async () => ({ repositories: [{ url: URL, document: true, index: true, describe: false }] }), URL);
+    assert.equal("status" in older && older.status.features, undefined);
+    assert.equal(indexStatusOf(URL, { index: true, describe: false, features: "yes", feature_count: "12" }).features, undefined, "only a boolean is a switch");
+    // A person's choices for the first list, as code-graph reports them.
+    const chosen = indexStatusOf(URL, { index: true, describe: false, features: true, lookback_days: 7, feature_detail: "fewer" });
+    assert.deepEqual({ lookback_days: chosen.lookback_days, feature_detail: chosen.feature_detail }, { lookback_days: 7, feature_detail: "fewer" });
+    assert.equal(indexStatusOf(URL, { index: true, describe: false, features: true, feature_detail: "lots" }).feature_detail, undefined, "only fewer or more");
+  });
+
+  it("turns its features on or off with code-graph's settings, and shows the switches it moved with them", async () => {
+    const calls: Array<[string, unknown]> = [];
+    // On: code-graph turns the repository's Concept on with them.
+    const on = await changeIndex(async (type, config) => (calls.push([type, config]), { url: URL, document: true, index: true, describe: false, features: true }), URL, { features: true });
+    assert.deepEqual(calls, [["stadeum/code-graph/settings", { repository: URL, features: true }]]);
+    assert.deepEqual(on, { url: URL, document: true, index: true, describe: false, features: true });
+    // With how far back their first list reads and how detailed it is; null for by its size.
+    await changeIndex(async (type, config) => (calls.push([type, config]), { url: URL, index: true, describe: false, features: true, lookback_days: 30 }), URL, { features: true, lookback_days: 30, feature_detail: null });
+    assert.deepEqual(calls.at(-1), ["stadeum/code-graph/settings", { repository: URL, features: true, lookback_days: 30, feature_detail: null }]);
+    // Its index off: code-graph turns them off too, and they stay.
+    const unindexed = await changeIndex(async (type, config) => (calls.push([type, config]), { url: URL, document: true, index: false, describe: false, features: false, feature_count: 12 }), URL, { index: false });
+    assert.deepEqual(calls.at(-1), ["stadeum/code-graph/settings", { repository: URL, index: false }]);
+    assert.equal(unindexed.features, false);
+    assert.equal(unindexed.feature_count, 12);
+    // Not indexed, it is refused, as descriptions are: the refusal is what the dialog says.
+    await assert.rejects(
+      changeIndex(async () => {
+        throw new Error("index https://github.com/acme/app first: its features are mapped from its index");
+      }, URL, { features: true }),
+      /index https:\/\/github.com\/acme\/app first/,
+    );
+  });
+
+  it("says how far its features are mapped under their switch, and what stays once it is off", () => {
+    const now = Date.parse("2026-12-17T12:00:00Z");
+    const s = (fields: Record<string, unknown>) => indexStatusOf(URL, { document: true, index: true, describe: false, features: true, ...fields });
+    assert.equal(featuresLine(indexStatusOf(URL, { document: true, index: true, describe: false }), now), undefined, "a code-graph with no such switch");
+    assert.deepEqual(featuresLine(s({}), now), { text: "Waiting to be mapped" });
+    assert.deepEqual(featuresLine(s({ feature_count: 12, swept: "2026-12-15T12:00:00Z", changes_left: 30, features_spent: 1.2 }), now), { text: "12 features, read up to Dec 15, 30 changes left, $1.20 spent" });
+    assert.deepEqual(featuresLine(s({ feature_count: 7, swept: "2026-12-15T12:00:00Z", changes_left: 0, features_spent: 65.4 }), now), { text: "7 features, read up to Dec 15, $65 spent" }, "caught up");
+    assert.deepEqual(featuresLine(s({ feature_count: 1, swept: "2025-11-02T12:00:00Z", changes_left: 1, features_spent: 0.004 }), now), { text: "1 feature, read up to Nov 2, 2025, 1 change left, under $0.01 spent" }, "last year's");
+    assert.deepEqual(featuresLine(s({ swept: "2026-12-15T12:00:00Z" }), now), { text: "Read up to Dec 15" });
+    assert.deepEqual(featuresLine(s({ feature_count: 2, swept: "soon" }), now), { text: "2 features" }, "a time it cannot read");
+    // Off, its features stay as they are: what it has, with nothing left to read.
+    assert.deepEqual(featuresLine(s({ features: false, index: false, feature_count: 12, swept: "2026-12-15T12:00:00Z", changes_left: 30, features_spent: 1.2 }), now), { text: "12 features, read up to Dec 15, $1.20 spent" });
+    // Off and never on: turning it on turns the repository's Concept on too, unless it is on already, and it waits for the index.
+    assert.deepEqual(featuresLine(s({ features: false, document: false }), now), { text: "Turns Document it on too" });
+    assert.equal(featuresLine(s({ features: false }), now), undefined);
+    assert.equal(featuresLine(s({ features: false, index: false, document: false }), now), undefined);
+  });
+
+  it("asks how its features' first list is made only until it is made, and flipped off while asking only stops asking", () => {
+    const s = (fields: Record<string, unknown>) => indexStatusOf(URL, { document: true, index: true, describe: false, ...fields });
+    assert.equal(featuresSwitch(s({ features: false }), true, false), "ask", "never listed: how far back and how detailed, first");
+    assert.deepEqual(featuresSwitch(s({ features: false, swept: "2026-12-15T12:00:00Z", feature_count: 12 }), true, false), { features: true }, "listed once: code-graph reads the two no more");
+    assert.equal(featuresSwitch(s({ features: false }), false, true), "close", "nothing was turned on");
+    assert.deepEqual(featuresSwitch(s({ features: true, swept: "2026-12-15T12:00:00Z" }), false, false), { features: false });
   });
 
   it("says where the repository's Concept stands under its switch", () => {
@@ -1068,7 +1136,7 @@ describe("stadeum/code on strut", { timeout: 300_000 }, () => {
     const { packages } = await (await strut.app.request("/packages")).json();
     const pkg = packages.find((p: any) => p.package === "stadeum/code");
     assert.ok(pkg, "installed");
-    assert.equal(pkg.version, "0.16.0");
+    assert.equal(pkg.version, "0.17.0");
     assert.equal(pkg.requires?.binaries, undefined, "it runs no git of its own");
     const job = await strut.workspace.getWorkflow("job");
     for (const t of ["stadeum/code/repositories", "stadeum/code/workspace", "stadeum/code/environments", "stadeum/code/environment", "stadeum/code/ships", "stadeum/code/promote", "git/push", "git/pull-request"]) assert.ok(job.params.tools.includes(t), `the job agent is granted ${t}`);

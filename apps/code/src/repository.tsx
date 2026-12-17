@@ -3,7 +3,9 @@
 // it ships (`stadeum/code/ships`, with the workflow that promotes it) is the
 // first, saved with Save. Its code index (stadeum/code-graph, when the box
 // has it: ./code-index.ts) is the second, switches that act at once: its
-// Concept, its index and its descriptions.
+// Concept, its index, its descriptions and its features. Turning its
+// features on asks first how far back their first list reads and how
+// detailed it is, until that list is made.
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStrutClient } from "@strut/kit";
@@ -14,7 +16,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Switch } from "@/components/ui/switch";
 import { takesPromote, type Ships } from "./cells";
-import { changeIndex, describeLine, documentLine, indexLine, readIndex, type IndexRead, type Line } from "./code-index";
+import { changeIndex, describeLine, documentLine, featuresLine, featuresSwitch, indexLine, readIndex, type Detail, type IndexRead, type Line, type Switches } from "./code-index";
 
 export const SHIPS = "stadeum/code/ships";
 
@@ -88,16 +90,21 @@ function CodeIndex({ url }: { url: string }) {
   const read = useQuery({ queryKey: key, queryFn: () => readIndex(run, url), refetchInterval: (q: { state: { data?: IndexRead } }) => (q.state.data && "unsupported" in q.state.data ? false : 30_000) });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
+  /** Turning its features on: their first list's choices, until Turn on or Cancel. */
+  const [choosing, setChoosing] = useState(false);
   if (!read.data || "unsupported" in read.data) return null;
   const { status, problem } = read.data;
-  const change = async (set: { document?: boolean; index?: boolean; describe?: boolean }) => {
+  /** Whether it was changed: a refusal is said under the switches. */
+  const change = async (set: Switches): Promise<boolean> => {
     setSaving(true);
     setError(undefined);
     try {
       const now: IndexRead = { status: await changeIndex(run, url, set), ...(problem ? { problem } : {}) };
       qc.setQueryData(key, now);
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+      return false;
     } finally {
       setSaving(false);
     }
@@ -109,8 +116,80 @@ function CodeIndex({ url }: { url: string }) {
       )}
       <Toggle id="code-index" label="Index its code" checked={status.index} disabled={saving} onChange={(index) => void change({ index })} line={indexLine(status, problem)} />
       <Toggle id="code-describe" label="Describe its code" checked={status.describe} disabled={saving || !status.index} onChange={(describe) => void change({ describe })} line={describeLine(status)} />
+      {status.features !== undefined && (
+        <Toggle
+          id="code-features"
+          label="Map its features"
+          checked={status.features || choosing}
+          disabled={saving || !status.index}
+          onChange={(on) => {
+            const next = featuresSwitch(status, on, choosing);
+            if (next === "ask" || next === "close") setChoosing(next === "ask");
+            else void change(next);
+          }}
+          line={featuresLine(status)}
+        />
+      )}
+      {choosing && (
+        <FirstList
+          days={status.lookback_days ?? 10}
+          detail={status.feature_detail}
+          disabled={saving}
+          onCancel={() => setChoosing(false)}
+          onTurnOn={(lookback_days, feature_detail) => void change({ features: true, lookback_days, feature_detail }).then((done) => done && setChoosing(false))}
+        />
+      )}
       {error && <p className="text-xs text-destructive">{error}</p>}
     </section>
+  );
+}
+
+/** Its features' first list, chosen as they are turned on: how many days back it reads, and how detailed it is. */
+function FirstList(props: { days: number; detail?: Detail; disabled: boolean; onCancel: () => void; onTurnOn: (days: number, detail: Detail | null) => void }) {
+  const [days, setDays] = useState(String(props.days));
+  const [detail, setDetail] = useState<Detail | "">(props.detail ?? "");
+  const n = Number(days);
+  const valid = days.trim() !== "" && Number.isInteger(n) && n >= 0;
+  const turnOn = () => valid && props.onTurnOn(n, detail || null);
+  return (
+    <div className="flex flex-col gap-3 rounded-md border p-3">
+      <div className="flex items-center justify-between gap-4">
+        <Label htmlFor="features-days">Read back</Label>
+        <span className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Input
+            id="features-days"
+            type="number"
+            min={0}
+            className="w-20"
+            value={days}
+            onChange={(e) => setDays(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter") return;
+              e.preventDefault();
+              turnOn();
+            }}
+          />
+          days
+        </span>
+      </div>
+      <div className="flex items-center justify-between gap-4">
+        <Label htmlFor="features-detail">Detail</Label>
+        <NativeSelect id="features-detail" value={detail} onChange={(e) => setDetail(e.target.value as Detail | "")}>
+          <NativeSelectOption value="">By its size</NativeSelectOption>
+          <NativeSelectOption value="fewer">Fewer features</NativeSelectOption>
+          <NativeSelectOption value="more">More features</NativeSelectOption>
+        </NativeSelect>
+      </div>
+      <p className="text-xs text-muted-foreground">Used once, for its first list of features.</p>
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="outline" size="sm" onClick={props.onCancel}>
+          Cancel
+        </Button>
+        <Button type="button" size="sm" disabled={props.disabled || !valid} onClick={turnOn}>
+          Turn on
+        </Button>
+      </div>
+    </div>
   );
 }
 

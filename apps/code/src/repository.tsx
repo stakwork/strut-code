@@ -3,7 +3,7 @@
 // it ships (`stadeum/code/ships`, with the workflow that promotes it) is the
 // first, saved with Save. Its code index (stadeum/code-graph, when the box
 // has it: ./code-index.ts) is the second, switches that act at once: its
-// Concept, its index and its descriptions.
+// Concept, its index, its descriptions and its features.
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStrutClient } from "@strut/kit";
@@ -14,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Switch } from "@/components/ui/switch";
 import { takesPromote, type Ships } from "./cells";
-import { changeIndex, describeLine, documentLine, indexLine, readIndex, type IndexRead, type Line } from "./code-index";
+import { changeIndex, describeLine, documentLine, featuresLine, indexLine, readIndex, type IndexRead, type Line, type Switches } from "./code-index";
 
 export const SHIPS = "stadeum/code/ships";
 
@@ -90,7 +90,7 @@ function CodeIndex({ url }: { url: string }) {
   const [error, setError] = useState<string>();
   if (!read.data || "unsupported" in read.data) return null;
   const { status, problem } = read.data;
-  const change = async (set: { document?: boolean; index?: boolean; describe?: boolean }) => {
+  const change = async (set: Switches) => {
     setSaving(true);
     setError(undefined);
     try {
@@ -109,6 +109,9 @@ function CodeIndex({ url }: { url: string }) {
       )}
       <Toggle id="code-index" label="Index its code" checked={status.index} disabled={saving} onChange={(index) => void change({ index })} line={indexLine(status, problem)} />
       <Toggle id="code-describe" label="Describe its code" checked={status.describe} disabled={saving || !status.index} onChange={(describe) => void change({ describe })} line={describeLine(status)} />
+      {status.features !== undefined && (
+        <Toggle id="code-features" label="Map its features" checked={status.features} disabled={saving || !status.index} onChange={(features) => void change({ features })} line={featuresLine(status)} />
+      )}
       {error && <p className="text-xs text-destructive">{error}</p>}
     </section>
   );

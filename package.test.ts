@@ -231,16 +231,18 @@ describe("an address, a name and the default workspace", () => {
         { ref_id: "w4", name: "delta", repositories: [] },
       ],
     };
+    // Strut lists the nodes a chat is about; one from before chats linked to any node says one ref_id.
     const chats = [
-      { about: "w3", updatedAt: "2026-11-20T09:00:00.000Z" },
+      { about: ["w3"], updatedAt: "2026-11-20T09:00:00.000Z" },
       { about: "w3", updatedAt: "2026-11-25T09:00:00.000Z" },
       // The same day: by name, so a later chat that day changes nothing strut shows.
-      { about: "w2", updatedAt: "2026-11-24T23:00:00.000Z" },
-      { about: "w1", updatedAt: "2026-11-24T01:00:00.000Z" },
+      { about: ["w2"], updatedAt: "2026-11-24T23:00:00.000Z" },
+      { about: ["elsewhere", "w1"], updatedAt: "2026-11-24T01:00:00.000Z" },
       // About no workspace here, about nothing, or with no time: not one of these.
-      { about: "elsewhere", updatedAt: "2026-11-26T00:00:00.000Z" },
+      { about: ["elsewhere"], updatedAt: "2026-11-26T00:00:00.000Z" },
+      { about: [], updatedAt: "2026-11-26T00:00:00.000Z" },
       { updatedAt: "2026-11-26T00:00:00.000Z" },
-      { about: "w4" },
+      { about: ["w4"] },
     ];
     assert.deepEqual(recentItems(list, chats), [
       { name: "gamma", what: "you chatted about it; github.com/a/four", at: "2026-11-25T09:00:00.000Z" },
@@ -276,11 +278,13 @@ describe("an address, a name and the default workspace", () => {
       return out;
     };
     const ws = "ref-ws";
-    assert.deepEqual(await chatAbout(answering({ conversations: [{ id: "ada/1", title: "Set up team", about: ws }] }), ws), { session: "ada/1", title: "Set up team" });
+    assert.deepEqual(await chatAbout(answering({ conversations: [{ id: "ada/1", title: "Set up team", about: ["another", ws] }] }), ws), { session: "ada/1", title: "Set up team" });
     assert.deepEqual(asked.at(-1), { about: ws, limit: 1 }, "the newest about it");
+    // A strut from before chats linked to any node names the one node.
+    assert.deepEqual(await chatAbout(answering({ conversations: [{ id: "ada/1", about: ws }] }), ws), { session: "ada/1" });
     assert.deepEqual(await chatAbout(answering({ conversations: [] }), ws), { none: true });
     // A strut that ignores `about` answers every chat of the viewer's: none is about it.
-    assert.deepEqual(await chatAbout(answering({ conversations: [{ id: "ada/2", title: "Lunch" }, { id: "ada/3", about: "another" }] }), ws), { none: true });
+    assert.deepEqual(await chatAbout(answering({ conversations: [{ id: "ada/2", title: "Lunch" }, { id: "ada/3", about: ["another"] }, { id: "ada/4", about: "another" }] }), ws), { none: true });
     // One that refuses a package's page, or answers nothing like a list: it can't say.
     const refused = await chatAbout(answering(new Error("conversation/* steps are not available to an app's page")), ws);
     assert.match("unsupported" in refused ? refused.unsupported : "", /not available to an app's page/);

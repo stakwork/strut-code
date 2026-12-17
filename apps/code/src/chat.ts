@@ -41,7 +41,9 @@ export async function chatAbout(run: Run, about: string): Promise<Found> {
   if (!Array.isArray(rows)) return { unsupported: "strut's conversation/list answered no conversations" };
   for (const raw of rows) {
     const row = (raw ?? {}) as { id?: unknown; title?: unknown; about?: unknown };
-    if (row.about !== about || typeof row.id !== "string" || !row.id) continue;
+    // The nodes it is about: their ref_ids, or one from a strut before chats linked to any node.
+    const nodes: unknown[] = Array.isArray(row.about) ? row.about : [row.about];
+    if (!nodes.includes(about) || typeof row.id !== "string" || !row.id) continue;
     return { session: row.id, ...(typeof row.title === "string" && row.title ? { title: row.title } : {}) };
   }
   return { none: true };

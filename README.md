@@ -393,7 +393,10 @@ each environment runs (the boxes on each tag) comes later.
   changes left for the next sweep and what it has spent, or *Waiting to
   be mapped*; turned off, the features stay, and so does what it says of
   them. A code-graph from before 0.8.0 says nothing of it, and the switch
-  is not shown. `Codebase` names the features' pages.
+  is not shown. `Codebase` names the features' pages. Also: a chat's
+  `about` is read as strut now lists it, the nodes the chat is linked to
+  (one ref_id from an older strut), so the chats about a workspace again
+  order `Recent Workspaces` and link from its card.
 - **0.16.0** **Document it**, first of a repository's code-index
   switches in the Code app: stadeum/code-graph 0.7.0 writes the
   repository's own Concept, `owner/repo`, from its README, AGENTS.md and

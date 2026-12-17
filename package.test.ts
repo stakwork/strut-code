@@ -395,6 +395,10 @@ describe("a repository's code index, as its settings show it", () => {
     const older = await readIndex(async () => ({ repositories: [{ url: URL, document: true, index: true, describe: false }] }), URL);
     assert.equal("status" in older && older.status.features, undefined);
     assert.equal(indexStatusOf(URL, { index: true, describe: false, features: "yes", feature_count: "12" }).features, undefined, "only a boolean is a switch");
+    // A person's choices for the first list, as code-graph reports them.
+    const chosen = indexStatusOf(URL, { index: true, describe: false, features: true, lookback_days: 7, feature_detail: "fewer" });
+    assert.deepEqual({ lookback_days: chosen.lookback_days, feature_detail: chosen.feature_detail }, { lookback_days: 7, feature_detail: "fewer" });
+    assert.equal(indexStatusOf(URL, { index: true, describe: false, features: true, feature_detail: "lots" }).feature_detail, undefined, "only fewer or more");
   });
 
   it("turns its features on or off with code-graph's settings, and shows the switches it moved with them", async () => {
@@ -403,6 +407,9 @@ describe("a repository's code index, as its settings show it", () => {
     const on = await changeIndex(async (type, config) => (calls.push([type, config]), { url: URL, document: true, index: true, describe: false, features: true }), URL, { features: true });
     assert.deepEqual(calls, [["stadeum/code-graph/settings", { repository: URL, features: true }]]);
     assert.deepEqual(on, { url: URL, document: true, index: true, describe: false, features: true });
+    // With how far back their first list reads and how detailed it is; null for by its size.
+    await changeIndex(async (type, config) => (calls.push([type, config]), { url: URL, index: true, describe: false, features: true, lookback_days: 30 }), URL, { features: true, lookback_days: 30, feature_detail: null });
+    assert.deepEqual(calls.at(-1), ["stadeum/code-graph/settings", { repository: URL, features: true, lookback_days: 30, feature_detail: null }]);
     // Its index off: code-graph turns them off too, and they stay.
     const unindexed = await changeIndex(async (type, config) => (calls.push([type, config]), { url: URL, document: true, index: false, describe: false, features: false, feature_count: 12 }), URL, { index: false });
     assert.deepEqual(calls.at(-1), ["stadeum/code-graph/settings", { repository: URL, index: false }]);

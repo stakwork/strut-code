@@ -52,10 +52,16 @@ export interface IndexStatus {
   swept?: string;
   changes_left?: number;
   features_spent?: number;
+  /** How far back its first list of features reads, in days, and how detailed it is: a person's choices, read only for that first list. */
+  lookback_days?: number;
+  feature_detail?: Detail;
 }
 
-/** What `settings` turns on or off: a switch left out stays as it is. */
-export type Switches = { document?: boolean; index?: boolean; describe?: boolean; features?: boolean };
+/** How detailed a first list of features is: fewer or more features than the repository's size gives. Unset: by its size. */
+export type Detail = "fewer" | "more";
+
+/** What `settings` turns on or off: a switch left out stays as it is. With its features, how far back their first list reads and how detailed it is (null: the default). */
+export type Switches = { document?: boolean; index?: boolean; describe?: boolean; features?: boolean; lookback_days?: number; feature_detail?: Detail | null };
 
 /** What a look found: the repository's index (and why the box indexes nothing), or a box without code-graph. */
 export type IndexRead = { status: IndexStatus; problem?: string } | { unsupported: string };
@@ -84,6 +90,8 @@ export function statusOf(url: string, raw: unknown): IndexStatus {
     swept: str(r["swept"]),
     changes_left: num(r["changes_left"]),
     features_spent: num(r["features_spent"]),
+    lookback_days: num(r["lookback_days"]),
+    feature_detail: r["feature_detail"] === "fewer" || r["feature_detail"] === "more" ? (r["feature_detail"] as Detail) : undefined,
   };
   return { url, index: r["index"] === true, describe: r["describe"] === true, ...Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)) };
 }

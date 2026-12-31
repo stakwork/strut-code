@@ -12,14 +12,12 @@ YOUR GOAL IS TO WRITE CLEAN, GENERIC CODE! Internalize this fact: we cannot yet 
 
 ## 1. Find the repository
 
-Call `stadeum_code_repositories`, even when repositories are already
-checked out in your directory: its workspaces decide where the work
-runs (2). Take the one the person means: in a workspace, in `reachable`,
-or the https address they gave. When they named none and several fit,
-ask first. One none of these has, with no address, this box can't reach
-as them: say so, and that they connect the account that reads it. Before
-you change it, follow its rules for agents: `AGENTS.md` or `CLAUDE.md`
-at its root, and the docs they point to.
+Call `stadeum_code_repositories`, even when repos are already checked
+out in your directory: its workspaces decide where work runs (2). Pick
+the repo the person means (in a workspace, in `reachable`, or by https
+URL); ask if several fit. If unreachable with no address, say so and ask
+them to connect their account. Follow its `AGENTS.md` or `CLAUDE.md`
+and linked docs.
 
 ## 2. Where it runs
 
@@ -56,15 +54,11 @@ check): nothing runs it here.
 
 ## 4. On a pod
 
-**Pick the workspace.** A pod is claimed for a workspace, which holds
-the repositories the change needs to run. Of the workspaces whose
-`repositories` hold this one, take the smallest that is ready: it has a
-`page`, which only a baked workspace has. With none ready, the smallest
-that holds it. When the change spans several repositories, the smallest
-that holds them all. When none holds it, make one with
-`stadeum_code_workspace { name, repositories }`, named after the
-repository, with the repositories the change needs, and set it up in
-this job (below).
+**Pick the workspace.** Take the smallest ready workspace (it has a
+`page`) holding the repo, else the smallest holding it (or all repos
+for a multi-repo change). If none holds it, create one with
+`stadeum_code_workspace { name, repositories }` and set it up in this
+job (below).
 
 **Say which in your first message,** before the work: the workspace,
 its repositories, and why it was chosen (or made).
@@ -72,7 +66,10 @@ its repositories, and why it was chosen (or made).
 Claim a pod (`stadeum_pods_claim`) for it. Once you hold it, open the
 `Pod` page (`graph_graph_get { node_type: "Concept", name: "Pod" }`) and
 work as it says, with the pod tools. Make the change, run the app and its
-tests, and look at it in the browser. What you saw goes in `artifacts`.
+tests, and look at it in the browser. Before pushing, if the repo ships
+`scripts/select-tests.mjs`, run it against `origin/<default-branch>` and
+pass its selected unit tests plus build/typecheck flags locally first
+(see `Pre-Push Local Test Gate`). What you saw goes in `artifacts`.
 Commit it on a new branch and push with the pod's `git` (`push -u origin
 <branch>`, with `pr`): that opens the pull request.
 

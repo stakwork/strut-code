@@ -1163,8 +1163,16 @@ describe("stadeum/code on strut", { timeout: 300_000 }, () => {
     assert.ok(kind, "a kind under Job");
     assert.match(kind.description, /change the code of one of the box's repositories/);
     assert.match(kind.description, /Not a question about the code/);
-    const page = await once("code-change-page", "graph/graph-get", { node_type: "Concept", name: PAGE });
-    assert.equal(page.properties.docs.trim(), await pageText());
+    const page = await once("code-change-page", "graph/graph-get", { node_type: "Concept", name: PAGE, children: "PARENT_OF" });
+    const body = await pageText();
+    assert.equal(page.properties.docs.trim(), body);
+    assert.ok(body.length <= 6000, `Code Change body (${body.length} chars) exceeds 6000-char prompt cap`);
+    assert.match(body, /scripts\/select-tests\.mjs/);
+    assert.match(body, /Pre-Push Local Test Gate/);
+    const gateChild = page.children.find((c: any) => c.name === "Pre-Push Local Test Gate");
+    assert.ok(gateChild, "Pre-Push Local Test Gate is a child of Code Change");
+    const gate = await concept("Pre-Push Local Test Gate");
+    assert.equal(gate.properties.docs.trim(), await pageText("Pre-Push Local Test Gate"));
   });
 
   it("ships the Codebase page, a root, its text the file's", async () => {

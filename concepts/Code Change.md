@@ -92,11 +92,12 @@ run and why. The pull request's checks (6) are then what runs it.
 
 ## 5. How it ends
 
-- Always a new branch from the default one, and never force. Its pull
-  request is against the default branch, never stacked on another,
-  whatever the message asks: work that needs an unmerged change goes in
-  that pull request. A plan's item uses the branch its brief names, and
-  opens a pull request only if none is open.
+- Always a new branch, and never force. Before branching, check open PRs
+  and sibling jobs for overlapping file or subsystem touchpoints (see
+  `PR Stacking and Conflict Detection`): disjoint changes branch from and
+  target the default branch; overlapping changes wait (`DEPENDS_ON`) or
+  stack onto the prerequisite PR's branch (`base`). A plan's item uses the
+  branch its brief names, and opens a pull request only if none is open.
 - A later turn's change goes on the same branch, so it lands in the
   same pull request. If the checkout is gone, check that branch out
   (`ref`).
